@@ -20,7 +20,7 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
   const [form, setForm] = useState({
     producerEntityId: '',
     date: new Date().toISOString().split('T')[0],
-    type: 'Assistência técnica',
+    type: 'ext_vt_technical',
     notes: '',
     district: user.district || user.province || '',
   });
@@ -55,22 +55,22 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
     mockDb.logActivity({ userId: user.id, userName: user.fullName, userRole: UserRole.EXTENSIONIST, type: LogType.SYSTEM, description: `Visita técnica em ${form.district}: ${form.type}` });
     setSubmitting(false);
     setShowForm(false);
-    setForm({ producerEntityId: '', date: new Date().toISOString().split('T')[0], type: 'Assistência técnica', notes: '', district: user.district || '' });
+    setForm({ producerEntityId: '', date: new Date().toISOString().split('T')[0], type: 'ext_vt_technical', notes: '', district: user.district || '' });
   };
 
   const visitTypes = [
-    'Assistência técnica', 'Diagnóstico de pragas', 'Monitoramento de colheita',
-    'Formação agrícola', 'Registo de produção', 'Visita de acompanhamento', 'Outro',
+    'ext_vt_technical', 'ext_vt_pest', 'ext_vt_harvest',
+    'ext_vt_training', 'ext_vt_production', 'ext_vt_followup', 'ext_vt_other',
   ];
 
   const visitTypeColors: Record<string, string> = {
-    'Assistência técnica': 'bg-blue-50 text-blue-700',
-    'Diagnóstico de pragas': 'bg-red-50 text-red-700',
-    'Monitoramento de colheita': 'bg-emerald-50 text-emerald-700',
-    'Formação agrícola': 'bg-purple-50 text-purple-700',
-    'Registo de produção': 'bg-amber-50 text-amber-700',
-    'Visita de acompanhamento': 'bg-teal-50 text-teal-700',
-    'Outro': 'bg-gray-100 text-gray-600',
+    'ext_vt_technical': 'bg-blue-50 text-blue-700',
+    'ext_vt_pest': 'bg-red-50 text-red-700',
+    'ext_vt_harvest': 'bg-emerald-50 text-emerald-700',
+    'ext_vt_training': 'bg-purple-50 text-purple-700',
+    'ext_vt_production': 'bg-amber-50 text-amber-700',
+    'ext_vt_followup': 'bg-teal-50 text-teal-700',
+    'ext_vt_other': 'bg-gray-100 text-gray-600',
   };
 
   const stats = {
@@ -80,12 +80,12 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
   };
 
   const greetingHour = new Date().getHours();
-  const greeting = greetingHour < 12 ? 'Bom dia' : greetingHour < 18 ? 'Boa tarde' : 'Boa noite';
+  const greeting = greetingHour < 12 ? t('ext_greeting_morning') : greetingHour < 18 ? t('ext_greeting_afternoon') : t('ext_greeting_evening');
 
   const tabs = [
-    { id: 'overview' as const, icon: <BarChart2 size={15} />, label: 'Resumo' },
-    { id: 'visits' as const, icon: <ClipboardList size={15} />, label: 'Visitas' },
-    { id: 'producers' as const, icon: <Users size={15} />, label: 'Produtores' },
+    { id: 'overview' as const, icon: <BarChart2 size={15} />, label: t('ext_tab_overview') },
+    { id: 'visits' as const, icon: <ClipboardList size={15} />, label: t('ext_tab_visits') },
+    { id: 'producers' as const, icon: <Users size={15} />, label: t('ext_tab_producers') },
   ];
 
   return (
@@ -97,7 +97,7 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
             <Logo className="w-8 h-8" color="#2E7D32" />
             <div>
               <p className="font-bold text-[#1C1C1C] text-sm leading-none">AgroSuste</p>
-              <p className="text-[9px] text-[#2E7D32] font-bold uppercase tracking-widest">Técnico Extensionista</p>
+              <p className="text-[9px] text-[#2E7D32] font-bold uppercase tracking-widest">{t('ext_tech_label')}</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -109,7 +109,7 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
                 <p className="text-[9px] text-gray-400">{user.province || 'Extensionista'}</p>
               </div>
             </div>
-            <button onClick={onLogout} className="p-2 rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors border border-red-100" title="Sair">
+            <button onClick={onLogout} className="p-2 rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors border border-red-100" title={t('nav_logout')}>
               <LogOut size={16} />
             </button>
           </div>
@@ -128,10 +128,10 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
                 <p className="text-white/60 text-sm">{new Date().toLocaleDateString('pt-MZ', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
               </div>
               <h1 className="text-2xl font-bold mb-1">{greeting}, {user.fullName.split(' ')[0]} 👋</h1>
-              <p className="text-white/70 text-sm">Área de actuação: <span className="text-white font-semibold">{user.province || user.district || 'Não definida'}</span></p>
+              <p className="text-white/70 text-sm">{t('ext_area')} <span className="text-white font-semibold">{user.province || user.district || t('ext_undefined_area')}</span></p>
             </div>
             <button onClick={() => setShowForm(true)} className="flex items-center gap-2 bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/30 text-white px-5 py-3 rounded-2xl font-bold text-sm transition-all active:scale-95 w-fit">
-              <PlusCircle size={18} /> Registar Visita
+              <PlusCircle size={18} /> {t('ext_register_visit')}
             </button>
           </div>
         </div>
@@ -139,9 +139,9 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
         {/* STAT CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 items-stretch">
           {[
-            { icon: <ClipboardList size={20} />, label: 'Total de Visitas', value: stats.total, gradient: 'from-blue-500 to-indigo-600', trend: stats.total > 0 ? `+${stats.thisMonth} este mês` : null },
-            { icon: <Calendar size={20} />, label: 'Visitas Este Mês', value: stats.thisMonth, gradient: 'from-emerald-500 to-teal-600', trend: stats.thisMonth > 0 ? 'Activo este mês' : 'Sem visitas' },
-            { icon: <Users size={20} />, label: 'Produtores na Área', value: stats.producers, gradient: 'from-purple-500 to-violet-600', trend: stats.producers > 0 ? 'Na plataforma' : null },
+            { icon: <ClipboardList size={20} />, label: t('ext_stat_total'), value: stats.total, gradient: 'from-blue-500 to-indigo-600', trend: stats.total > 0 ? `+${stats.thisMonth}` : null },
+            { icon: <Calendar size={20} />, label: t('ext_stat_month'), value: stats.thisMonth, gradient: 'from-emerald-500 to-teal-600', trend: stats.thisMonth > 0 ? t('ext_active_month') : t('ext_no_visits_month') },
+            { icon: <Users size={20} />, label: t('ext_stat_producers'), value: stats.producers, gradient: 'from-purple-500 to-violet-600', trend: stats.producers > 0 ? t('ext_on_platform') : null },
           ].map(s => (
             <div key={s.label} className={`relative overflow-hidden rounded-2xl p-6 text-white bg-gradient-to-br ${s.gradient} shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300`}>
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -translate-y-10 translate-x-10" />
@@ -169,12 +169,12 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
         {activeTab === 'overview' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in duration-300">
             <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm">
-              <h4 className="font-bold text-[#1C1C1C] mb-5 flex items-center gap-2"><Activity size={16} className="text-[#2E7D32]" /> Visitas Recentes</h4>
+              <h4 className="font-bold text-[#1C1C1C] mb-5 flex items-center gap-2"><Activity size={16} className="text-[#2E7D32]" /> {t('ext_recent_visits')}</h4>
               {visits.slice(0, 4).length === 0 ? (
                 <div className="py-8 text-center">
                   <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto mb-3"><ClipboardList size={24} className="text-gray-300" /></div>
-                  <p className="text-gray-400 text-sm">Nenhuma visita registada ainda.</p>
-                  <button onClick={() => setShowForm(true)} className="mt-2 text-[#2E7D32] text-sm font-bold hover:underline">+ Registar primeira visita</button>
+                  <p className="text-gray-400 text-sm">{t('ext_no_visits')}</p>
+                  <button onClick={() => setShowForm(true)} className="mt-2 text-[#2E7D32] text-sm font-bold hover:underline">{t('ext_register_first')}</button>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -190,14 +190,14 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
                     </div>
                   ))}
                   {visits.length > 4 && (
-                    <button onClick={() => setActiveTab('visits')} className="w-full text-center text-xs font-bold text-[#2E7D32] py-2 hover:underline">Ver todas ({visits.length}) →</button>
+                    <button onClick={() => setActiveTab('visits')} className="w-full text-center text-xs font-bold text-[#2E7D32] py-2 hover:underline">{t('ext_tab_visits')} ({visits.length}) →</button>
                   )}
                 </div>
               )}
             </div>
 
             <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm">
-              <h4 className="font-bold text-[#1C1C1C] mb-5 flex items-center gap-2"><Award size={16} className="text-[#2E7D32]" /> O Meu Perfil</h4>
+              <h4 className="font-bold text-[#1C1C1C] mb-5 flex items-center gap-2"><Award size={16} className="text-[#2E7D32]" /> {t('ext_my_profile')}</h4>
               <div className="flex items-center gap-4 mb-5 p-4 bg-gradient-to-r from-[#1B5E20]/5 to-transparent rounded-2xl border border-[#1B5E20]/10">
                 <div className="w-14 h-14 bg-gradient-to-br from-[#1B5E20] to-[#2E7D32] rounded-2xl flex items-center justify-center text-white text-2xl font-bold shadow-lg">
                   {user.fullName[0]}
@@ -205,14 +205,14 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
                 <div>
                   <p className="font-bold text-[#1C1C1C]">{user.fullName}</p>
                   <p className="text-xs text-gray-500">{user.email}</p>
-                  <span className={`inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${user.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>{user.status === 'active' ? '● Ativo' : '○ Inativo'}</span>
+                  <span className={`inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${user.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>{user.status === 'active' ? `● ${t('ext_active')}` : `○ ${t('ext_inactive')}`}</span>
                 </div>
               </div>
               <div className="space-y-2.5">
                 {[
-                  { label: 'Província', value: user.province || 'N/A' },
-                  { label: 'Distrito', value: user.district || 'N/A' },
-                  { label: 'Total Visitas', value: `${stats.total} visitas registadas` },
+                  { label: t('ext_province_label'), value: user.province || 'N/A' },
+                  { label: t('ext_district_label'), value: user.district || 'N/A' },
+                  { label: t('ext_total_visits_label'), value: `${stats.total}` },
                 ].map(f => (
                   <div key={f.label} className="flex justify-between items-center py-2 border-b border-gray-50 last:border-0">
                     <span className="text-xs font-bold text-gray-400 uppercase tracking-wide">{f.label}</span>
@@ -231,10 +231,10 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
               {visits.length === 0 ? (
                 <div className="py-20 text-center">
                   <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto mb-4"><ClipboardList size={28} className="text-gray-300" /></div>
-                  <p className="text-gray-400 font-medium mb-1">Nenhuma visita registada.</p>
-                  <p className="text-gray-300 text-sm mb-4">As suas visitas técnicas aparecerão aqui.</p>
+                  <p className="text-gray-400 font-medium mb-1">{t('ext_no_visits_yet')}</p>
+                  <p className="text-gray-300 text-sm mb-4">{t('ext_visits_appear')}</p>
                   <button onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 bg-[#1B5E20] text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg">
-                    <PlusCircle size={16} /> Registar primeira visita
+                    <PlusCircle size={16} /> {t('ext_register_first')}
                   </button>
                 </div>
               ) : (
@@ -242,13 +242,13 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
                   <div className="px-7 py-4 border-b border-gray-50 flex justify-between items-center">
                     <p className="text-sm font-bold text-[#1C1C1C]">{visits.length} visita{visits.length !== 1 ? 's' : ''} registada{visits.length !== 1 ? 's' : ''}</p>
                     <button onClick={() => setShowForm(true)} className="flex items-center gap-1.5 text-xs font-bold text-[#2E7D32] bg-emerald-50 px-3 py-2 rounded-lg hover:bg-emerald-100 transition-colors">
-                      <PlusCircle size={14} /> Nova Visita
+                      <PlusCircle size={14} /> {t('ext_new_visit_btn')}
                     </button>
                   </div>
                   <table className="w-full">
                     <thead>
                       <tr className="bg-gray-50/80">
-                        {['Data', 'Tipo de Visita', 'Distrito', 'Notas'].map(h => (
+                        {[t('ext_col_date'), t('ext_col_type'), t('ext_col_district'), t('ext_col_notes')].map(h => (
                           <th key={h} className="py-3.5 px-7 first:px-7 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">{h}</th>
                         ))}
                       </tr>
@@ -266,7 +266,7 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
                             </div>
                           </td>
                           <td className="py-4 px-4">
-                            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${visitTypeColors[v.type] || 'bg-gray-100 text-gray-600'}`}>{v.type}</span>
+                            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${visitTypeColors[v.type] || 'bg-gray-100 text-gray-600'}`}>{t(v.type as any)}</span>
                           </td>
                           <td className="py-4 px-4">
                             <div className="flex items-center gap-1.5 text-sm text-gray-600">
@@ -292,7 +292,7 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
             {producers.length === 0 ? (
               <div className="bg-white rounded-3xl p-16 text-center border border-gray-100 shadow-sm">
                 <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto mb-4"><Users size={28} className="text-gray-300" /></div>
-                <p className="text-gray-400 font-medium">Nenhum produtor registado no sistema.</p>
+                <p className="text-gray-400 font-medium">{t('ext_no_producers')}</p>
               </div>
             ) : (
               <>
@@ -321,10 +321,10 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
                       </div>
                       <div className="flex items-center justify-between mt-4">
                         <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${p.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
-                          {p.status === 'active' ? '● Ativo' : '○ Inativo'}
+                          {p.status === 'active' ? `● ${t('ext_active')}` : `○ ${t('ext_inactive')}`}
                         </span>
                         <button className="opacity-0 group-hover:opacity-100 text-xs font-bold text-[#2E7D32] bg-emerald-50 px-3 py-1.5 rounded-lg hover:bg-emerald-100 transition-all">
-                          Ver Perfil
+                          {t('ext_view_profile_btn')}
                         </button>
                       </div>
                     </div>
@@ -342,47 +342,47 @@ const ExtensionistDashboard: React.FC<ExtensionistDashboardProps> = ({ user, onL
           <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="bg-gradient-to-r from-[#1B5E20] to-[#2E7D32] p-6 text-white flex justify-between items-center">
               <div>
-                <h3 className="font-bold text-lg">Registar Visita Técnica</h3>
+                <h3 className="font-bold text-lg">{t('ext_modal_title')}</h3>
                 <p className="text-white/70 text-xs mt-0.5">{new Date().toLocaleDateString('pt-MZ', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
               </div>
               <button onClick={() => setShowForm(false)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><XCircle size={20} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Tipo de Visita</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('ext_visit_type_label')}</label>
                 <select required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium bg-white transition-all" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>
-                  {visitTypes.map(vt => <option key={vt} value={vt}>{vt}</option>)}
+                  {visitTypes.map(vt => <option key={vt} value={vt}>{t(vt as any)}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Data</label>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('ext_date_label')}</label>
                   <input type="date" required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm transition-all" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Distrito</label>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('ext_district_label')}</label>
                   <input required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm transition-all" value={form.district} onChange={e => setForm({ ...form, district: e.target.value })} placeholder="Ex: Nampula" />
                 </div>
               </div>
               {producers.length > 0 && (
                 <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Produtor Assistido <span className="text-gray-300 normal-case font-medium">(Opcional)</span></label>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('ext_producer_label')} <span className="text-gray-300 normal-case font-medium">{t('ext_optional')}</span></label>
                   <select className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-medium bg-white" value={form.producerEntityId} onChange={e => setForm({ ...form, producerEntityId: e.target.value })}>
-                    <option value="">Selecionar produtor...</option>
+                    <option value="">{t('ext_select_producer')}</option>
                     {producers.map(p => <option key={p.id} value={p.id}>{p.fullName}</option>)}
                   </select>
                 </div>
               )}
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Notas da Visita</label>
-                <textarea className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm resize-none transition-all" rows={3} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Observações, recomendações técnicas, resultados..." />
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('ext_notes_label')}</label>
+                <textarea className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm resize-none transition-all" rows={3} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder={t('ext_notes_ph')} />
               </div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-3 border border-gray-200 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-50 transition-colors">Cancelar</button>
+                <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-3 border border-gray-200 rounded-xl text-sm font-bold text-gray-500 hover:bg-gray-50 transition-colors">{t('ext_cancel')}</button>
                 <button type="submit" disabled={submitting} className="flex-1 py-3 bg-gradient-to-r from-[#1B5E20] to-[#2E7D32] text-white rounded-xl text-sm font-bold shadow-[0_4px_12px_rgba(27,94,32,0.3)] disabled:opacity-70 transition-all flex items-center justify-center gap-2">
                   {submitting
-                    ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> A registar...</>
-                    : <><CheckCircle size={16} /> Registar Visita</>
+                    ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> {t('ext_registering')}</>
+                    : <><CheckCircle size={16} /> {t('ext_register_btn')}</>
                   }
                 </button>
               </div>

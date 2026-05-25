@@ -17,9 +17,13 @@ const isLocal = window.location.hostname === 'localhost' || window.location.host
 const PAYSGATOR_API_KEY = isLocal ? 'mk_test_39226af9_08c7386dae020f4e3d6589e0c46c624c123d7722dbe4a03b34426f199fab2579' : '';
 
 const getProxyUrl = (op: string, id?: string) => {
-  // Em dev: não é usado (modo simulação). Em produção: rota Vercel serverless
-  const endpoint = op === 'create' ? '/payment/create' : op === 'confirm' ? '/payment/confirm' : `/transactions/${id}`;
-  return `/api/paysgator${endpoint}`;
+  // Em dev: não é usado (modo simulação activado acima).
+  // Em produção (Hostinger): usa o paysgator-proxy.php na raiz do site.
+  if (isLocal) {
+    const endpoint = op === 'create' ? '/payment/create' : op === 'confirm' ? '/payment/confirm' : `/transactions/${id}`;
+    return `/api/paysgator${endpoint}`;
+  }
+  return `/paysgator-proxy.php?op=${op}${id ? `&id=${id}` : ''}`;
 };
 export interface PaysGatorPaymentRequest {
   method: 'mpesa' | 'emola' | 'mkesh' | 'bank_local';

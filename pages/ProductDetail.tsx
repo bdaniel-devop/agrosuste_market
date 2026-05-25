@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Product } from '../types';
-import { CATEGORIES, MOCK_PRODUCTS } from '../constants';
+import { CATEGORIES } from '../constants';
 import { useLanguage } from '../LanguageContext';
 import { ShieldCheck, Truck, Heart, ShoppingCart, ChevronLeft } from 'lucide-react';
 
@@ -11,15 +11,15 @@ interface ProductDetailProps {
   products: Product[];
 }
 
-const CERT_LABELS: Record<string, string> = {
-  '1': 'Secagem Natural', '2': 'Rastreável', '3': 'Orgânico',
-  '4': 'Regenerativo', '5': 'Nativo', '6': 'Agro-Tech',
-};
-
 const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) => {
   const { id } = useParams<{ id: string }>();
   const { t } = useLanguage();
-  const product = products.find(p => p.id === id) || MOCK_PRODUCTS.find(p => p.id === id);
+
+  const CERT_LABELS: Record<string, string> = {
+    '1': t('shop_cert_nat_dry'), '2': t('shop_cert_traceable'), '3': t('shop_cert_organic'),
+    '4': t('shop_cert_regenerative'), '5': t('shop_cert_native'), '6': t('shop_cert_agrotech'),
+  };
+  const product = products.find(p => p.id === id);
 
   const [qty, setQty] = useState(1);
   const [activeImg, setActiveImg] = useState(0);
@@ -39,9 +39,9 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center bg-[#FAFAF8]">
         <div className="text-5xl mb-5">🌾</div>
-        <h2 className="font-poppins font-bold text-2xl text-[#1C1C1C] mb-3">Produto não encontrado</h2>
+        <h2 className="font-poppins font-bold text-2xl text-[#1C1C1C] mb-3">{t('prod_not_found')}</h2>
         <Link to="/shop" className="inline-flex items-center gap-1.5 text-[#2E7D32] font-semibold hover:underline">
-          <ChevronLeft size={16} /> Voltar ao Mercado
+          <ChevronLeft size={16} /> {t('prod_back_market')}
         </Link>
       </div>
     );
@@ -61,9 +61,9 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
 
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-[13px] mb-8">
-          <Link to="/shop" className="text-[#2E7D32] font-semibold hover:underline">Mercado</Link>
+          <Link to="/shop" className="text-[#2E7D32] font-semibold hover:underline">{t('prod_market_label')}</Link>
           <span className="text-[#D0D0D0]">›</span>
-          <span className="text-[#9A9A9A] font-medium">{category ? t(category.name as any) : 'Produto'}</span>
+          <span className="text-[#9A9A9A] font-medium">{category ? t(category.name as any) : t('prod_category')}</span>
         </nav>
 
         <div className="flex flex-col lg:flex-row gap-12 lg:gap-16">
@@ -124,7 +124,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
                 />
                 {extraCount > 0 && (
                   <div className="absolute inset-0 bg-black/52 flex items-center justify-center rounded-xl">
-                    <span className="text-white text-[12px] font-bold">+{extraCount} Mais</span>
+                    <span className="text-white text-[12px] font-bold">+{extraCount} {t('prod_more')}</span>
                   </div>
                 )}
               </button>
@@ -152,12 +152,12 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
               <span className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(26px, 3.5vw, 38px)' }}>
                 {product.price.toLocaleString()} MZN
               </span>
-              <span className="text-[#A0A0A0] text-[13px] font-medium ml-2">por {product.unit}</span>
+              <span className="text-[#A0A0A0] text-[13px] font-medium ml-2">{t('prod_per')} {product.unit}</span>
             </div>
 
             {/* Quantity */}
             <div className="mb-7">
-              <p className="text-[10px] font-bold text-[#9A9A9A] uppercase tracking-[0.15em] mb-3">Quantidade</p>
+              <p className="text-[10px] font-bold text-[#9A9A9A] uppercase tracking-[0.15em] mb-3">{t('prod_quantity')}</p>
               <div className="flex items-center gap-4">
                 <div className="flex items-center bg-[#F5F5F0] rounded-xl border border-[#E8E8E8] overflow-hidden">
                   <button
@@ -177,7 +177,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
                   </button>
                 </div>
                 <span className="text-[12px] text-[#A0A0A0] font-medium">
-                  {product.stock > 0 ? `${product.stock} disponíveis` : 'Esgotado'}
+                  {product.stock > 0 ? `${product.stock} ${t('prod_available')}` : t('prod_out_of_stock')}
                 </span>
               </div>
             </div>
@@ -195,7 +195,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
                 }}
               >
                 <ShoppingCart size={18} />
-                {added ? '✓ Adicionado ao Carrinho!' : 'Adicionar ao Carrinho'}
+                {added ? `✓ ${t('prod_added_cart')}` : t('add_to_cart')}
               </button>
 
               <button
@@ -207,7 +207,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
                 }`}
               >
                 <Heart size={16} fill={wishlisted ? 'currentColor' : 'none'} />
-                {wishlisted ? 'Guardado' : 'Lista de Desejos'}
+                {wishlisted ? t('prod_wishlisted') : t('prod_wishlist')}
               </button>
             </div>
 
@@ -219,9 +219,9 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
                 </div>
                 <div>
                   <span className="text-[13px] text-[#2D2D2D] font-semibold">
-                    {CERT_LABELS[product.categoryId] || 'Produto Certificado'}
+                    {CERT_LABELS[product.categoryId] || t('prod_certified')}
                   </span>
-                  <span className="text-[#9A9A9A] text-[12px]"> · Verificado pela AgroSuste</span>
+                  <span className="text-[#9A9A9A] text-[12px]"> · {t('prod_certified_by')}</span>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -229,8 +229,8 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
                   <Truck size={15} className="text-[#2E7D32]" />
                 </div>
                 <div>
-                  <span className="text-[13px] text-[#2D2D2D] font-semibold">Entrega disponível</span>
-                  <span className="text-[#9A9A9A] text-[12px]"> · Logística sustentável em carbono neutro</span>
+                  <span className="text-[13px] text-[#2D2D2D] font-semibold">{t('prod_delivery_avail')}</span>
+                  <span className="text-[#9A9A9A] text-[12px]"> · {t('prod_carbon_neutral')}</span>
                 </div>
               </div>
             </div>

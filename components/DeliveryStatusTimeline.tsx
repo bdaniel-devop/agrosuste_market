@@ -1,17 +1,20 @@
 import React from 'react';
 import { DeliveryStatus } from '../types';
 import { CheckCircle, Clock, Truck, Package, XCircle } from 'lucide-react';
+import { useLanguage } from '../LanguageContext';
 
 interface DeliveryStatusTimelineProps {
   status: DeliveryStatus;
 }
 
 const DeliveryStatusTimeline: React.FC<DeliveryStatusTimelineProps> = ({ status }) => {
+  const { t } = useLanguage();
+
   const steps = [
-    { label: 'Pendente', value: DeliveryStatus.PENDENTE, icon: Clock },
-    { label: 'Aceite', value: DeliveryStatus.ACEITE, icon: Package },
-    { label: 'Em Rota', value: DeliveryStatus.EM_ROTA, icon: Truck },
-    { label: 'Entregue', value: DeliveryStatus.ENTREGUE, icon: CheckCircle },
+    { label: t('delivery_pending'), value: DeliveryStatus.PENDENTE, icon: Clock },
+    { label: t('delivery_accepted'), value: DeliveryStatus.ACEITE, icon: Package },
+    { label: t('delivery_in_route'), value: DeliveryStatus.EM_ROTA, icon: Truck },
+    { label: t('delivery_delivered'), value: DeliveryStatus.ENTREGUE, icon: CheckCircle },
   ];
 
   const currentStepIndex = steps.findIndex(s => s.value === status);
@@ -22,14 +25,14 @@ const DeliveryStatusTimeline: React.FC<DeliveryStatusTimelineProps> = ({ status 
       {isCancelled ? (
         <div className="flex items-center gap-3 bg-red-50 p-4 rounded-xl border border-red-100 text-red-700">
           <XCircle size={20} />
-          <span className="font-bold text-sm">Entrega Cancelada</span>
+          <span className="font-bold text-sm">{t('delivery_cancelled')}</span>
         </div>
       ) : (
         <div className="relative">
           {/* Progress Line */}
           <div className="absolute top-5 left-0 w-full h-1 bg-gray-100 -z-10">
-            <div 
-              className="h-full bg-[#2E7D32] transition-all duration-500" 
+            <div
+              className="h-full bg-[#2E7D32] transition-all duration-500"
               style={{ width: `${(Math.max(0, currentStepIndex) / (steps.length - 1)) * 100}%` }}
             ></div>
           </div>

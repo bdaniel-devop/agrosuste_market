@@ -7,7 +7,7 @@ import { useLanguage } from '../LanguageContext';
 import { LogType } from '../types';
 import { mockDb } from '../lib/mock_db';
 import { WORLD_LANGUAGES } from '../constants';
-import { Package, Truck, ShoppingBag, ArrowRight, CheckCircle, Clock, MapPin, Phone, Info, TrendingUp, Plus, X, Star, Wallet, BarChart2, Navigation, ChevronRight, Box, Layers, Upload, Pencil, ImagePlus } from 'lucide-react';
+import { Package, Truck, ShoppingBag, ArrowRight, CheckCircle, Clock, MapPin, Phone, Info, TrendingUp, Plus, X, Star, Wallet, BarChart2, Navigation, ChevronRight, Box, Layers, Upload, Pencil, ImagePlus, Trash2 } from 'lucide-react';
 import { DeliveryStatus, DeliveryRequest } from '../types';
 import DeliveryStatusTimeline from '../components/DeliveryStatusTimeline';
 import MapLocationPicker from '../components/MapLocationPicker';
@@ -17,10 +17,11 @@ interface ProfileProps {
   products: Product[];
   onAddProduct: (p: Product) => void;
   onUpdateProduct?: (p: Product) => void;
+  onDeleteProduct?: (id: string) => void;
   onUpdateAccounts: (accounts: PaymentAccount[]) => void;
 }
 
-const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdateProduct, onUpdateAccounts }) => {
+const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdateProduct, onDeleteProduct, onUpdateAccounts }) => {
   const { t } = useLanguage();
   const isHybrid = user?.entityType === 'Cooperativa' || user?.entityType === 'Empresa' || user?.role === UserRole.SELLER;
   const [hybridView, setHybridView] = useState<'seller' | 'buyer'>(user?.role === UserRole.SELLER ? 'seller' : 'buyer');
@@ -39,6 +40,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
   const [requirements, setRequirements] = useState<VerificationRequirements | null>(null);
   const [processing, setProcessing] = useState(false);
   const [deliveryRequests, setDeliveryRequests] = useState<DeliveryRequest[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
 
   const refreshLogistics = () => setDeliveryRequests(mockDb.getDeliveryRequests());
 
@@ -113,7 +115,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
     const rawImages = addImages.length > 0 ? addImages : ['https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80&w=800'];
     const finalImages = await persistImages(rawImages);
     const newProd: Product = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       producerId: user.id,
       producerName: user.fullName,
       categoryId: formData.get('category') as string,
@@ -169,6 +171,12 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
     } catch {}
   };
 
+  const handleDeleteProduct = async (productId: string, productName: string) => {
+    if (!window.confirm(`Eliminar "${productName}"? Esta acção é irreversível.`)) return;
+    await supabase.from('products').delete().eq('id', productId);
+    if (onDeleteProduct) onDeleteProduct(productId);
+  };
+
   const openEditProduct = (p: Product) => {
     setEditingProduct(p);
     setEditName(p.name);
@@ -215,7 +223,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
     setShowManualDeliveryForm(false);
   };
 
-  const roleLabel = user.role === UserRole.SELLER ? 'Produtor / Vendedor' : user.role === UserRole.TRANSPORTER ? 'Gestor de Logística' : 'Comprador';
+  const roleLabel = user.role === UserRole.SELLER ? t('profile_role_seller') : user.role === UserRole.TRANSPORTER ? t('profile_role_transporter') : t('profile_role_buyer');
   const roleColor = user.role === UserRole.SELLER ? 'from-[#1B5E20] to-[#0D3B12]' : user.role === UserRole.TRANSPORTER ? 'from-[#1A3A5C] to-[#0F2340]' : 'from-slate-600 to-slate-700';
 
   const renderHybridToggle = () => {
@@ -266,11 +274,11 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
           <table className="w-full">
             <thead>
               <tr className="bg-gray-50/80">
-                <th className="py-3.5 px-7 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Produto</th>
-                <th className="py-3.5 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Categoria</th>
-                <th className="py-3.5 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Preço</th>
-                <th className="py-3.5 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Stock</th>
-                <th className="py-3.5 px-7 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Ações</th>
+                <th className="py-3.5 px-7 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('profile_prod_name')}</th>
+                <th className="py-3.5 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('profile_category')}</th>
+                <th className="py-3.5 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('profile_price')}</th>
+                <th className="py-3.5 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('profile_stock_header')}</th>
+                <th className="py-3.5 px-7 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('profile_actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
@@ -303,7 +311,10 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                       </span>
                     </td>
                     <td className="py-4 px-7 text-right">
-                      <button onClick={() => openEditProduct(p)} className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold text-[#2E7D32] border border-[#2E7D32]/30 hover:border-[#2E7D32] px-3 py-1.5 rounded-lg flex items-center gap-1.5"><Pencil size={12} /> Editar</button>
+                      <div className="flex items-center justify-end gap-2">
+                        <button onClick={() => openEditProduct(p)} className="opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold text-[#2E7D32] border border-[#2E7D32]/30 hover:border-[#2E7D32] px-3 py-1.5 rounded-lg flex items-center gap-1.5"><Pencil size={12} /> Editar</button>
+                        <button onClick={() => handleDeleteProduct(p.id, p.name)} title="Eliminar produto" className="opacity-0 group-hover:opacity-100 transition-opacity p-2 bg-red-50 text-red-400 hover:text-red-600 rounded-xl"><Trash2 size={14} /></button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -347,7 +358,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
         </div>
         <div className="p-6 space-y-4">
           {myOrders.map((o: any, idx: number) => (
-            <div key={idx} className="flex items-center gap-4 p-4 rounded-2xl border border-gray-100 hover:border-[#2E7D32]/20 hover:bg-gray-50/50 transition-all group cursor-pointer">
+            <div key={idx} onClick={() => setSelectedOrder(o)} className="flex items-center gap-4 p-4 rounded-2xl border border-gray-100 hover:border-[#2E7D32]/20 hover:bg-gray-50/50 transition-all group cursor-pointer">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${o.status === 'entregue' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
                 {o.status === 'entregue' ? <CheckCircle size={20} /> : <Clock size={20} />}
               </div>
@@ -400,7 +411,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
   const renderTransporterDashboard = () => (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <StatCard icon={<Navigation size={20} />} label={t('profile_available_freights')} value={availableDeliveries.length} sub="Rotas disponíveis na sua área" gradient="from-[#1B5E20] to-[#2E7D32]" />
+        <StatCard icon={<Navigation size={20} />} label={t('profile_available_freights')} value={availableDeliveries.length} sub={t('profile_routes_area')} gradient="from-[#1B5E20] to-[#2E7D32]" />
         <StatCard icon={<Truck size={20} />} label={t('trans_active_deliveries')} value={myActiveDeliveries.length} sub={t('trans_en_route')} gradient="from-blue-600 to-indigo-700" />
       </div>
 
@@ -418,13 +429,13 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
             <div className="flex justify-between items-start mb-5">
               <span className="bg-amber-100 text-amber-700 text-[10px] font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-pulse" />
-                {req.status === DeliveryStatus.ACEITE ? 'Aguardando Início' : 'Em Rota Activa'}
+                {req.status === DeliveryStatus.ACEITE ? t('profile_waiting_start') : t('profile_in_route_active')}
               </span>
               <span className="text-[10px] font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded">{req.id}</span>
             </div>
             <div className="grid grid-cols-2 gap-6 mb-6">
               <div className="space-y-2">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Recolha</p>
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('profile_pickup_short')}</p>
                 <div className="flex items-start gap-2">
                   <div className="w-6 h-6 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"><MapPin size={12} className="text-red-500" /></div>
                   <div>
@@ -434,7 +445,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                 </div>
               </div>
               <div className="space-y-2">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Entrega</p>
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{t('profile_delivery_short')}</p>
                 <div className="flex items-start gap-2">
                   <div className="w-6 h-6 bg-emerald-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"><MapPin size={12} className="text-emerald-500" /></div>
                   <div>
@@ -446,8 +457,8 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
             </div>
             <div className="flex gap-3">
               {req.status === DeliveryStatus.ACEITE
-                ? <button onClick={() => handleUpdateDeliveryStatus(req.id, DeliveryStatus.EM_ROTA)} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 rounded-xl text-sm shadow-[0_4px_12px_rgba(245,158,11,0.3)] transition-all active:scale-95 flex items-center justify-center gap-2"><Navigation size={16} /> Iniciar Rota</button>
-                : <button onClick={() => handleUpdateDeliveryStatus(req.id, DeliveryStatus.ENTREGUE)} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm shadow-[0_4px_12px_rgba(5,150,105,0.3)] transition-all active:scale-95 flex items-center justify-center gap-2"><CheckCircle size={16} /> Confirmar Entrega</button>
+                ? <button onClick={() => handleUpdateDeliveryStatus(req.id, DeliveryStatus.EM_ROTA)} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 rounded-xl text-sm shadow-[0_4px_12px_rgba(245,158,11,0.3)] transition-all active:scale-95 flex items-center justify-center gap-2"><Navigation size={16} /> {t('profile_start_route')}</button>
+                : <button onClick={() => handleUpdateDeliveryStatus(req.id, DeliveryStatus.ENTREGUE)} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm shadow-[0_4px_12px_rgba(5,150,105,0.3)] transition-all active:scale-95 flex items-center justify-center gap-2"><CheckCircle size={16} /> {t('profile_confirm_delivery')}</button>
               }
             </div>
           </div>
@@ -456,7 +467,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
 
       {availableDeliveries.length > 0 && (
         <div className="space-y-4">
-          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest px-1">Rotas Disponíveis ({availableDeliveries.length})</p>
+          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest px-1">{t('profile_available_routes')} ({availableDeliveries.length})</p>
           {availableDeliveries.map(req => (
             <div key={req.id} className="bg-white rounded-2xl border border-gray-100 p-5 hover:border-[#2E7D32]/30 hover:shadow-md transition-all group">
               <div className="flex items-center gap-4">
@@ -472,10 +483,10 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                       <span className="font-semibold text-[#1C1C1C]">{req.delivery_address}</span>
                     </div>
                   </div>
-                  <p className="text-[10px] text-gray-400 mt-2">{req.id} · Publicado {new Date(req.created_at).toLocaleDateString()}</p>
+                  <p className="text-[10px] text-gray-400 mt-2">{req.id} · {t('profile_published_on')} {new Date(req.created_at).toLocaleDateString()}</p>
                 </div>
                 <button onClick={() => handleUpdateDeliveryStatus(req.id, DeliveryStatus.ACEITE)} className="opacity-0 group-hover:opacity-100 bg-[#1B5E20] text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-[0_4px_12px_rgba(27,94,32,0.25)] transition-all active:scale-95 flex-shrink-0 flex items-center gap-1.5">
-                  <CheckCircle size={14} /> Aceitar
+                  <CheckCircle size={14} /> {t('profile_accept')}
                 </button>
               </div>
             </div>
@@ -486,8 +497,8 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
       {availableDeliveries.length === 0 && myActiveDeliveries.length === 0 && (
         <div className="bg-white rounded-3xl border border-gray-100 py-16 text-center">
           <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto mb-4"><Truck size={28} className="text-gray-300" /></div>
-          <p className="text-gray-400 font-medium text-sm">Sem pedidos para a sua zona de operação.</p>
-          <button onClick={() => setShowManualDeliveryForm(true)} className="mt-4 text-[#2E7D32] text-sm font-bold hover:underline">+ Criar pedido manual</button>
+          <p className="text-gray-400 font-medium text-sm">{t('profile_no_orders_zone')}</p>
+          <button onClick={() => setShowManualDeliveryForm(true)} className="mt-4 text-[#2E7D32] text-sm font-bold hover:underline">{t('profile_create_manual_order')}</button>
         </div>
       )}
     </div>
@@ -538,7 +549,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
             <form onSubmit={handleAddProduct} className="p-6 space-y-4 overflow-y-auto max-h-[70vh]">
               {/* Imagem Principal */}
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Imagem Principal</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_main_image')}</label>
                 {addImages[0] ? (
                   <div className="relative rounded-xl overflow-hidden h-32">
                     <img src={addImages[0]} className="w-full h-full object-cover" />
@@ -547,14 +558,14 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                 ) : (
                   <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-[#2E7D32] hover:bg-emerald-50/30 transition-all">
                     <Upload size={20} className="text-gray-300 mb-2" />
-                    <span className="text-xs text-gray-400 font-medium">Clique para carregar imagem</span>
+                    <span className="text-xs text-gray-400 font-medium">{t('profile_upload_image')}</span>
                     <input type="file" accept="image/*" className="hidden" onChange={e => readImageFiles(e.target.files, setAddImages)} />
                   </label>
                 )}
               </div>
               {/* Galeria */}
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Galeria (até 4 adicionais)</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_gallery_extra')}</label>
                 <div className="flex gap-2 flex-wrap">
                   {addImages.slice(1).map((img, i) => (
                     <div key={i} className="relative w-16 h-16 rounded-lg overflow-hidden">
@@ -571,12 +582,12 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                 </div>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Nome do Produto</label>
-                <input name="name" required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all" placeholder="Ex: Milho Branco de Cuamba" />
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_prod_name')}</label>
+                <input name="name" required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all" placeholder={t('profile_ex_product')} />
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Descrição</label>
-                <textarea name="description" rows={2} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all resize-none" placeholder="Descreva o produto, variedade, origem..." />
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_desc_label')}</label>
+                <textarea name="description" rows={2} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all resize-none" placeholder={t('profile_desc_ph')} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -585,17 +596,17 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                 </div>
                 <div>
                   <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_unit_ex')}</label>
-                  <input name="unit" required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all" placeholder="Kg, Saco, Ton" />
+                  <input name="unit" required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all" placeholder={t('profile_unit_ph')} />
                 </div>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Categoria</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_category')}</label>
                 <select name="category" required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-medium transition-all bg-white">
                   {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Stock Disponível</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_available_stock')}</label>
                 <input name="stock" type="number" required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all" placeholder="0" />
               </div>
               <div className="flex gap-3 pt-2">
@@ -615,7 +626,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
           <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="bg-gradient-to-r from-[#1A3A5C] to-[#0F2340] p-6 text-white flex justify-between items-center">
               <div>
-                <h3 className="font-bold text-lg">Editar Produto</h3>
+                <h3 className="font-bold text-lg">{t('profile_edit_product')}</h3>
                 <p className="text-white/70 text-xs mt-0.5 truncate max-w-[240px]">{editingProduct.name}</p>
               </div>
               <button onClick={() => setEditingProduct(null)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
@@ -623,26 +634,26 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
             <form onSubmit={handleEditProduct} className="p-6 space-y-4 overflow-y-auto max-h-[70vh]">
               {/* Imagem Principal */}
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Imagem Principal</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_main_image')}</label>
                 {editImages[0] ? (
                   <div className="relative rounded-xl overflow-hidden h-32">
                     <img src={editImages[0]} className="w-full h-full object-cover" />
                     <label className="absolute bottom-2 right-2 bg-black/60 text-white px-2 py-1 rounded-lg text-xs cursor-pointer hover:bg-black/80 flex items-center gap-1">
-                      <Upload size={12} /> Trocar
+                      <Upload size={12} /> {t('profile_swap_image')}
                       <input type="file" accept="image/*" className="hidden" onChange={e => readImageFiles(e.target.files, setEditImages)} />
                     </label>
                   </div>
                 ) : (
                   <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-[#1A3A5C] hover:bg-blue-50/20 transition-all">
                     <Upload size={20} className="text-gray-300 mb-2" />
-                    <span className="text-xs text-gray-400 font-medium">Carregar imagem</span>
+                    <span className="text-xs text-gray-400 font-medium">{t('profile_upload_image_short')}</span>
                     <input type="file" accept="image/*" className="hidden" onChange={e => readImageFiles(e.target.files, setEditImages)} />
                   </label>
                 )}
               </div>
               {/* Galeria */}
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Galeria</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_gallery')}</label>
                 <div className="flex gap-2 flex-wrap">
                   {editImages.slice(1).map((img, i) => (
                     <div key={i} className="relative w-16 h-16 rounded-lg overflow-hidden">
@@ -659,37 +670,37 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                 </div>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Nome do Produto</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_prod_name')}</label>
                 <input value={editName} onChange={e => setEditName(e.target.value)} required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1A3A5C] focus:ring-2 focus:ring-[#1A3A5C]/10 outline-none text-sm font-medium transition-all" />
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Descrição</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_desc_label')}</label>
                 <textarea value={editDesc} onChange={e => setEditDesc(e.target.value)} rows={2} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1A3A5C] focus:ring-2 focus:ring-[#1A3A5C]/10 outline-none text-sm font-medium transition-all resize-none" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Preço (MZN)</label>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_price_mzn')}</label>
                   <input type="number" value={editPrice} onChange={e => setEditPrice(e.target.value)} required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1A3A5C] focus:ring-2 focus:ring-[#1A3A5C]/10 outline-none text-sm font-medium transition-all" />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Unidade</label>
-                  <input value={editUnit} onChange={e => setEditUnit(e.target.value)} required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1A3A5C] focus:ring-2 focus:ring-[#1A3A5C]/10 outline-none text-sm font-medium transition-all" placeholder="Kg, Saco, Ton" />
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_unit')}</label>
+                  <input value={editUnit} onChange={e => setEditUnit(e.target.value)} required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1A3A5C] focus:ring-2 focus:ring-[#1A3A5C]/10 outline-none text-sm font-medium transition-all" placeholder={t('profile_unit_ph')} />
                 </div>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Categoria</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_category')}</label>
                 <select value={editCategory} onChange={e => setEditCategory(e.target.value)} required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1A3A5C] outline-none text-sm font-medium transition-all bg-white">
                   {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Stock</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_stock_header')}</label>
                 <input type="number" value={editStock} onChange={e => setEditStock(e.target.value)} required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1A3A5C] focus:ring-2 focus:ring-[#1A3A5C]/10 outline-none text-sm font-medium transition-all" />
               </div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setEditingProduct(null)} className="flex-1 py-3 rounded-xl border border-gray-200 text-gray-500 font-bold text-sm hover:bg-gray-50 transition-colors">Cancelar</button>
+                <button type="button" onClick={() => setEditingProduct(null)} className="flex-1 py-3 rounded-xl border border-gray-200 text-gray-500 font-bold text-sm hover:bg-gray-50 transition-colors">{t('profile_cancel')}</button>
                 <button type="submit" disabled={processing} className="flex-1 py-3 rounded-xl bg-[#1A3A5C] text-white font-bold text-sm shadow-lg hover:bg-[#0F2340] disabled:opacity-60 transition-all flex items-center justify-center gap-2">
-                  {processing ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> A guardar...</> : <><Pencil size={14} /> Guardar Alterações</>}
+                  {processing ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> {t('profile_saving')}</> : <><Pencil size={14} /> {t('profile_save_changes')}</>}
                 </button>
               </div>
             </form>
@@ -711,27 +722,107 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
             <form onSubmit={handleCreateManualDelivery} className="p-6 space-y-6 overflow-y-auto max-h-[70vh]">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-4">
-                  <h5 className="text-xs font-bold text-emerald-700 uppercase tracking-widest flex items-center gap-2"><div className="w-5 h-5 bg-emerald-100 rounded-full flex items-center justify-center"><MapPin size={10} /></div> Recolha (Origem)</h5>
-                  <input name="p_name" required placeholder="Nome do contacto" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/10 outline-none text-sm font-medium" />
-                  <input name="p_phone" required placeholder="Telefone" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none text-sm font-medium" />
-                  <textarea name="p_addr" required placeholder="Endereço de recolha" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none text-sm font-medium resize-none h-20" />
+                  <h5 className="text-xs font-bold text-emerald-700 uppercase tracking-widest flex items-center gap-2"><div className="w-5 h-5 bg-emerald-100 rounded-full flex items-center justify-center"><MapPin size={10} /></div> {t('profile_pickup')}</h5>
+                  <input name="p_name" required placeholder={t('profile_pickup_contact')} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/10 outline-none text-sm font-medium" />
+                  <input name="p_phone" required placeholder={t('profile_phone_label')} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none text-sm font-medium" />
+                  <textarea name="p_addr" required placeholder={t('profile_pickup_addr')} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 outline-none text-sm font-medium resize-none h-20" />
                 </div>
                 <div className="space-y-4">
-                  <h5 className="text-xs font-bold text-amber-700 uppercase tracking-widest flex items-center gap-2"><div className="w-5 h-5 bg-amber-100 rounded-full flex items-center justify-center"><MapPin size={10} /></div> Entrega (Destino)</h5>
-                  <input name="d_name" required placeholder="Nome do destinatário" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/10 outline-none text-sm font-medium" />
-                  <input name="d_phone" required placeholder="Telefone do destinatário" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-amber-500 outline-none text-sm font-medium" />
-                  <textarea name="d_addr" required placeholder="Endereço de entrega" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-amber-500 outline-none text-sm font-medium resize-none h-20" />
+                  <h5 className="text-xs font-bold text-amber-700 uppercase tracking-widest flex items-center gap-2"><div className="w-5 h-5 bg-amber-100 rounded-full flex items-center justify-center"><MapPin size={10} /></div> {t('profile_delivery_dest')}</h5>
+                  <input name="d_name" required placeholder={t('profile_delivery_contact')} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/10 outline-none text-sm font-medium" />
+                  <input name="d_phone" required placeholder={t('profile_delivery_phone')} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-amber-500 outline-none text-sm font-medium" />
+                  <textarea name="d_addr" required placeholder={t('profile_delivery_addr')} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-amber-500 outline-none text-sm font-medium resize-none h-20" />
                 </div>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Observações da Carga</label>
-                <textarea name="notes" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-gray-400 outline-none text-sm resize-none h-20" placeholder="Frágil, refrigeração necessária, peso estimado..." />
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{t('profile_cargo_notes')}</label>
+                <textarea name="notes" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-gray-400 outline-none text-sm resize-none h-20" placeholder={t('profile_cargo_notes_ph')} />
               </div>
-              <MapLocationPicker label="Coordenadas (Opcional)" onLocationSelect={() => {}} />
+              <MapLocationPicker label={t('profile_coords_optional')} onLocationSelect={() => {}} />
               <button type="submit" className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-700 text-white font-bold rounded-xl shadow-lg text-sm flex items-center justify-center gap-2 hover:shadow-xl transition-all active:scale-[0.98]">
-                <Truck size={18} /> Publicar Pedido Logístico
+                <Truck size={18} /> {t('profile_publish_logistics')}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ORDER DETAIL */}
+      {selectedOrder && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[120] flex items-center justify-center p-4" onClick={() => setSelectedOrder(null)}>
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()}>
+
+            {/* Header */}
+            <div className={`p-6 text-white flex justify-between items-start ${selectedOrder.status === 'entregue' ? 'bg-gradient-to-r from-emerald-600 to-teal-700' : 'bg-gradient-to-r from-amber-500 to-orange-600'}`}>
+              <div>
+                <p className="text-white/70 text-xs font-medium mb-1">Encomenda</p>
+                <h3 className="font-bold text-base leading-none">{selectedOrder.id}</h3>
+                <p className="text-white/70 text-xs mt-2">{new Date(selectedOrder.createdAt).toLocaleString('pt-MZ')}</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={`text-[10px] font-black px-3 py-1.5 rounded-lg uppercase tracking-wider ${selectedOrder.status === 'entregue' ? 'bg-white/20 text-white' : 'bg-white/20 text-white'}`}>
+                  {selectedOrder.status || 'pendente'}
+                </span>
+                <button onClick={() => setSelectedOrder(null)} className="p-1.5 hover:bg-white/20 rounded-xl transition-colors"><X size={18} /></button>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 space-y-5 max-h-[60vh] overflow-y-auto">
+
+              {/* Itens */}
+              <div>
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Itens da encomenda</p>
+                <div className="space-y-2">
+                  {(selectedOrder.items || []).map((item: any, i: number) => (
+                    <div key={i} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                      <div className="flex items-center gap-3">
+                        {item.image && <img src={item.image} className="w-9 h-9 rounded-lg object-cover shrink-0" />}
+                        <div>
+                          <p className="text-sm font-semibold text-[#1C1C1C]">{item.name || item.productName || '—'}</p>
+                          <p className="text-xs text-gray-400">{item.quantity || item.qty || 1} × {(item.price || 0).toLocaleString()} MZN</p>
+                        </div>
+                      </div>
+                      <p className="text-sm font-bold text-[#1C1C1C]">{((item.price || 0) * (item.quantity || item.qty || 1)).toLocaleString()} MZN</p>
+                    </div>
+                  ))}
+                  {(!selectedOrder.items || selectedOrder.items.length === 0) && (
+                    <p className="text-sm text-gray-400 text-center py-4">Sem detalhe de itens</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Total */}
+              <div className="flex justify-between items-center pt-3 border-t border-gray-100">
+                <p className="font-bold text-[#1C1C1C]">Total pago</p>
+                <p className="text-xl font-black text-[#1B5E20]">{(selectedOrder.total || 0).toLocaleString()} MZN</p>
+              </div>
+
+              {/* Estado de entrega (se existir) */}
+              {deliveryRequests.some(r => r.order_id === selectedOrder.id) && (() => {
+                const delivery = deliveryRequests.find(r => r.order_id === selectedOrder.id)!;
+                return (
+                  <div className="pt-3 border-t border-gray-100 space-y-3">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Estado da entrega</p>
+                    <DeliveryStatusTimeline status={delivery.status} />
+                    <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl">
+                      <div className="p-2 bg-white rounded-lg shadow-sm"><Truck size={14} className="text-[#2E7D32]" /></div>
+                      <div>
+                        <p className="text-xs font-bold text-[#1C1C1C]">Destino: <span className="font-medium text-gray-500">{delivery.delivery_address}</span></p>
+                        <p className="text-[10px] text-gray-400 mt-0.5">Guia: {delivery.id}</p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 pb-6">
+              <button onClick={() => setSelectedOrder(null)} className="w-full py-3 bg-[#1B5E20] text-white font-bold rounded-2xl text-sm shadow-[0_4px_12px_rgba(27,94,32,0.25)] hover:bg-[#0D3B12] transition-all">
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}

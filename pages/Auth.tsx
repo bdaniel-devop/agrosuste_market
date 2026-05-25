@@ -77,24 +77,24 @@ const Auth: React.FC = () => {
   const validateStep = (currentStep: number) => {
     if (currentStep === 1) {
       if (!fullName || !email || !password) {
-        setError("Por favor, preencha todos os campos obrigatórios.");
+        setError(t('auth_err_required'));
         return false;
       }
       if (!pwdValid) {
-        setError("A senha não cumpre todos os requisitos de segurança.");
+        setError(t('auth_err_pwd_rules'));
         return false;
       }
     } else if (currentStep === 2) {
       if (!country || !entityType || !role) {
-        setError("Por favor, selecione as opções de perfil.");
+        setError(t('auth_err_profile_opts'));
         return false;
       }
       if (country === 'Moçambique' && (!posto || !localidade || !province || !district)) {
-        setError("Para Moçambique: Província, Distrito, Posto e Localidade são obrigatórios.");
+        setError(t('auth_err_moz_loc'));
         return false;
       }
       if (country !== 'Moçambique' && !partnerLocation) {
-        setError("Localização internacional é obrigatória.");
+        setError(t('auth_err_intl_loc'));
         return false;
       }
     }
@@ -103,7 +103,7 @@ const Auth: React.FC = () => {
   };
 
   const handleForgotPassword = async () => {
-    if (!loginPhone) { setError('Introduza o seu email ou número de telemóvel acima primeiro.'); return; }
+    if (!loginPhone) { setError(t('auth_err_enter_first')); return; }
     setForgotLoading(true);
     try {
       let emailForReset: string | undefined;
@@ -115,13 +115,13 @@ const Auth: React.FC = () => {
           .rpc('get_email_by_phone', { p_phone: bareForgot });
         emailForReset = foundEmailReset;
       }
-      if (!emailForReset) { setError('Número não encontrado. Verifique ou contacte o suporte.'); setForgotLoading(false); return; }
+      if (!emailForReset) { setError(t('auth_err_not_found')); setForgotLoading(false); return; }
       await supabase.auth.resetPasswordForEmail(emailForReset, {
         redirectTo: `${window.location.origin}${window.location.pathname}#/reset-password`
       });
       setForgotSent(true);
       setError(null);
-    } catch { setError('Erro ao enviar link. Tente novamente.'); }
+    } catch { setError(t('auth_err_send_link')); }
     setForgotLoading(false);
   };
 
@@ -228,7 +228,7 @@ const Auth: React.FC = () => {
           const { data: foundEmail, error: lookupErr } = await supabase
             .rpc('get_email_by_phone', { p_phone: bare });
           if (lookupErr) throw lookupErr;
-          if (!foundEmail) throw new Error('Número não encontrado. Verifique o número ou inicie sessão com o seu email.');
+          if (!foundEmail) throw new Error(t('auth_err_not_found'));
           emailForAuth = foundEmail;
         }
         const { data, error: err } = await supabase.auth.signInWithPassword({ email: emailForAuth, password });
@@ -439,7 +439,7 @@ const Auth: React.FC = () => {
       } else if (msg.toLowerCase().includes('email not confirmed')) {
         setError('Email não confirmado. Verifique a sua caixa de entrada e clique no link.');
       } else {
-        setError(msg || 'Ocorreu um erro. Tente novamente.');
+        setError(msg || t('auth_err_generic'));
       }
     } finally {
       setLoading(false);
@@ -469,7 +469,7 @@ const Auth: React.FC = () => {
   }
 
   return (
-    <div className="relative w-full overflow-hidden flex justify-center items-start px-4 pt-10 pb-16" style={{ minHeight: 'calc(100vh - 72px)' }}>
+    <div className="relative w-full overflow-hidden flex justify-center items-start px-4 pt-10 pb-16" style={{ minHeight: 'calc(100dvh - 72px)' }}>
       {/* Deep forest background */}
       <div className="auth-scene-bg" />
 
@@ -486,10 +486,10 @@ const Auth: React.FC = () => {
         <div className="pt-10 pb-6 px-10 text-center relative border-b border-white/30">
           <Logo className="w-12 h-12 mx-auto mb-4 transition-transform duration-300 hover:scale-105" color="#2E7D32" />
           <h2 className="text-[28px] md:text-[32px] text-[#1C1C1C] mb-2" style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700 }}>
-            {mode === 'login' ? 'Entrar na plataforma' : 'Crie sua conta'}
+            {mode === 'login' ? t('auth_platform_enter') : t('auth_create_title')}
           </h2>
           <p className="text-[#6D6D6D] text-[14px] font-inter">
-            {mode === 'login' ? 'Bem-vindo de volta ao AgroConnect' : 'Preencha os dados abaixo para se juntar à nossa rede global'}
+            {mode === 'login' ? t('auth_welcome_back') : t('auth_join_network')}
           </p>
 
           <button
@@ -502,7 +502,7 @@ const Auth: React.FC = () => {
             }}
             className="absolute top-6 right-6 text-[#2E7D32] hover:text-[#1B5E20] text-[13px] font-medium font-inter transition-all duration-300 px-3 py-1.5 rounded-lg hover:bg-green-50"
           >
-            {mode === 'login' ? 'Criar Conta' : 'Fazer Login'}
+            {mode === 'login' ? t('auth_go_signup') : t('auth_go_login')}
           </button>
         </div>
 
@@ -520,27 +520,35 @@ const Auth: React.FC = () => {
                 <span className={`w-7 h-7 flex items-center justify-center rounded-full text-xs font-semibold transition-all duration-500 ${step >= 1 ? 'bg-[#1B5E20] text-white shadow-md scale-110' : 'bg-gray-100 text-[#6D6D6D] group-hover:bg-gray-200'}`}>
                   {step > 1 ? '✓' : '1'}
                 </span>
-                <span className={`absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] font-medium transition-colors duration-300 ${step >= 1 ? 'text-[#1B5E20]' : 'text-gray-400'}`}>Básico</span>
+                <span className={`absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] font-medium transition-colors duration-300 ${step >= 1 ? 'text-[#1B5E20]' : 'text-gray-400'}`}>{t('auth_step_basic')}</span>
               </div>
               <div className="relative bg-white px-2 cursor-default group" onClick={() => step > 2 && setStep(2)}>
                 <span className={`w-7 h-7 flex items-center justify-center rounded-full text-xs font-semibold transition-all duration-500 ${step >= 2 ? 'bg-[#1B5E20] text-white shadow-md scale-110' : 'bg-gray-100 text-[#6D6D6D] group-hover:bg-gray-200'}`}>
                   {step > 2 ? '✓' : '2'}
                 </span>
-                <span className={`absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] font-medium transition-colors duration-300 ${step >= 2 ? 'text-[#1B5E20]' : 'text-gray-400'}`}>Perfil</span>
+                <span className={`absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] font-medium transition-colors duration-300 ${step >= 2 ? 'text-[#1B5E20]' : 'text-gray-400'}`}>{t('auth_step_profile')}</span>
               </div>
               <div className="relative bg-white px-2 cursor-default">
                 <span className={`w-7 h-7 flex items-center justify-center rounded-full text-xs font-semibold transition-all duration-500 ${step >= 3 ? 'bg-[#1B5E20] text-white shadow-md scale-110' : 'bg-gray-100 text-[#6D6D6D]'}`}>
                   3
                 </span>
-                <span className={`absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] font-medium transition-colors duration-300 ${step >= 3 ? 'text-[#1B5E20]' : 'text-gray-400'}`}>Final</span>
+                <span className={`absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] font-medium transition-colors duration-300 ${step >= 3 ? 'text-[#1B5E20]' : 'text-gray-400'}`}>{t('auth_step_final')}</span>
               </div>
             </div>
           </div>
         )}
 
-        <form 
-          onSubmit={(e) => e.preventDefault()} 
-          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (mode === 'login') {
+              handleAuth();
+            } else if (step < 3) {
+              nextStep();
+            } else {
+              handleAuth();
+            }
+          }}
           className="p-10 relative overflow-hidden hidden-scroll"
         >
           {error && <div className="bg-red-50 text-red-600 text-[13px] p-4 rounded-xl border border-red-100 mb-6 font-inter text-center animate-in fade-in slide-in-from-top-2 shadow-sm font-medium">{error}</div>}
@@ -573,7 +581,7 @@ const Auth: React.FC = () => {
                         }
                       }}
                     />
-                    <label className="auth-floating-label">Email ou número de telemóvel</label>
+                    <label className="auth-floating-label">{t('auth_email_or_phone')}</label>
                   </div>
                 </div>
               </div>
@@ -581,7 +589,7 @@ const Auth: React.FC = () => {
                 <div className="flex justify-end w-full mb-1 absolute right-0 -top-4">
                   {forgotSent
                     ? <span className="text-green-600 text-[12px] font-medium">\u2705 Link enviado! Verifique o email.</span>
-                    : <button type="button" onClick={handleForgotPassword} disabled={forgotLoading} className="text-[#2E7D32] text-[12px] hover:text-[#1B5E20] transition-colors font-medium hover:underline disabled:opacity-50">{forgotLoading ? 'A enviar...' : 'Esqueceu a senha?'}</button>
+                    : <button type="button" onClick={handleForgotPassword} disabled={forgotLoading} className="text-[#2E7D32] text-[12px] hover:text-[#1B5E20] transition-colors font-medium hover:underline disabled:opacity-50">{forgotLoading ? t('auth_forgot_sending') : t('auth_forgot_btn')}</button>
                   }
                 </div>
                 <div className="relative">
@@ -593,8 +601,8 @@ const Auth: React.FC = () => {
                 </div>
               </div>
               <div className="pt-6">
-                <button type="button" onClick={handleAuth} disabled={loading} className="btn-primary w-full shadow-[0_4px_14px_rgba(27,94,32,0.25)] text-[15px] group py-3">
-                  {loading ? 'A processar...' : 'Entrar'}
+                <button type="submit" disabled={loading} className="btn-primary w-full shadow-[0_4px_14px_rgba(27,94,32,0.25)] text-[15px] group py-3">
+                  {loading ? t('auth_processing_login') : t('auth_enter_btn')}
                   {!loading && <ArrowRight size={20} className="transition-transform duration-300 group-hover:translate-x-1 ml-2" />}
                 </button>
               </div>
@@ -623,10 +631,10 @@ const Auth: React.FC = () => {
                     <div className="mt-3 p-4 bg-gray-50 rounded-xl border border-gray-100 animate-in fade-in duration-300">
                       <div className="grid grid-cols-2 gap-x-6 gap-y-2">
                         {[
-                          { ok: pwdRules.length,  label: 'Mín. 6 caracteres' },
-                          { ok: pwdRules.number,  label: 'Um número (0-9)' },
-                          { ok: pwdRules.upper,   label: 'Uma maiúscula (A-Z)' },
-                          { ok: pwdRules.symbol,  label: 'Um símbolo (!@#...)' },
+                          { ok: pwdRules.length,  label: t('auth_pwd_min') },
+                          { ok: pwdRules.number,  label: t('auth_pwd_num') },
+                          { ok: pwdRules.upper,   label: t('auth_pwd_upper') },
+                          { ok: pwdRules.symbol,  label: t('auth_pwd_symbol') },
                         ].map(r => (
                           <div key={r.label} className={`flex items-center gap-2 text-[12px] font-medium transition-colors duration-200 ${r.ok ? 'text-[#10B981]' : 'text-gray-400'}`}>
                             <span className={`w-5 h-5 flex items-center justify-center rounded-full text-[11px] font-bold transition-all duration-200 shrink-0 ${r.ok ? 'bg-[#10B981] text-white' : 'bg-gray-200 text-gray-400'}`}>
@@ -897,22 +905,21 @@ const Auth: React.FC = () => {
                 {step > 1 && (
                   <button type="button" onClick={prevStep} className="btn-secondary w-full group py-3">
                     <ArrowLeft size={20} className="transition-transform duration-300 group-hover:-translate-x-1 mr-2" />
-                    <span>Voltar</span>
+                    <span>{t('auth_back_btn')}</span>
                   </button>
                 )}
                 {step < 3 ? (
                   <button
-                    type="button"
-                    onClick={nextStep}
+                    type="submit"
                     disabled={step === 1 && (!fullName || !email || !pwdValid)}
                     className="btn-primary w-full shadow-[0_4px_14px_rgba(27,94,32,0.25)] group py-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
                   >
-                    <span>Próximo</span>
+                    <span>{t('auth_next_btn')}</span>
                     <ArrowRight size={20} className="transition-transform duration-300 group-hover:translate-x-1 ml-2" />
                   </button>
                 ) : (
-                  <button type="button" onClick={handleAuth} disabled={loading} className="btn-primary w-full shadow-[0_4px_14px_rgba(27,94,32,0.25)] group py-3">
-                    {loading ? 'A processar...' : 'Confirmar Cadastro'}
+                  <button type="submit" disabled={loading} className="btn-primary w-full shadow-[0_4px_14px_rgba(27,94,32,0.25)] group py-3">
+                    {loading ? t('auth_processing_login') : t('auth_confirm_register')}
                     {!loading && <ArrowRight size={20} className="transition-transform duration-300 group-hover:translate-x-1 ml-2" />}
                   </button>
                 )}

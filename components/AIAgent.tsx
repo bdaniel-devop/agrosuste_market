@@ -6,18 +6,17 @@ import { useLanguage } from '../LanguageContext';
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
 
-const SYSTEM_PROMPT = `És o Assistente AgroSuste — especialista em agricultura sustentável e mercados agrícolas de Moçambique.
+const SYSTEM_PROMPT_PT = `És o Assistente AgroSuste — especialista em agricultura sustentável e mercados agrícolas de Moçambique.
 Responde sempre em Português de Moçambique. Sê conciso, útil e profissional. Máximo 3 parágrafos por resposta.
 Podes ajudar com: preços de mercado actuais, técnicas de cultivo sustentável, logística e transportes, financiamento agrícola, culturas regionais de Moçambique (milho, mandioca, amendoim, soja, hortícolas), e como usar a plataforma AgroSuste Market.
 A plataforma AgroSuste conecta produtores rurais a compradores urbanos, com verificação de certificação e pagamentos via M-Pesa e e-Mola.
 Quando não souberes uma resposta específica, sugere contactar um técnico ou extensionista da região.`;
 
-const SUGGESTIONS = [
-  { icon: <TrendingUp size={12} />, text: 'Preços actuais do mercado' },
-  { icon: <Sprout size={12} />, text: 'Dicas de cultivo sustentável' },
-  { icon: <MapPin size={12} />, text: 'Logística e transportes' },
-  { icon: <Leaf size={12} />, text: 'Culturas recomendadas' },
-];
+const SYSTEM_PROMPT_EN = `You are the AgroSuste Assistant — a specialist in sustainable agriculture and agricultural markets in Mozambique.
+Always respond in English. Be concise, helpful and professional. Maximum 3 paragraphs per response.
+You can help with: current market prices, sustainable farming techniques, logistics and transport, agricultural financing, regional crops in Mozambique (maize, cassava, groundnuts, soya, vegetables), and how to use the AgroSuste Market platform.
+The AgroSuste platform connects rural producers to urban buyers, with certification verification and payments via M-Pesa and e-Mola.
+If you don't know a specific answer, suggest contacting a technician or extension worker in the region.`;
 
 const AIAgent: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -26,7 +25,15 @@ const AIAgent: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+
+  const SYSTEM_PROMPT = language === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT_PT;
+  const SUGGESTIONS = [
+    { icon: <TrendingUp size={12} />, text: t('ai_sugg_prices') },
+    { icon: <Sprout size={12} />, text: t('ai_sugg_farming') },
+    { icon: <MapPin size={12} />, text: t('ai_sugg_logistics') },
+    { icon: <Leaf size={12} />, text: t('ai_sugg_crops') },
+  ];
 
   const groqKey: string | undefined = (import.meta as any).env.VITE_GROQ_API_KEY;
 
@@ -53,7 +60,7 @@ const AIAgent: React.FC = () => {
     setLoading(true);
 
     if (!groqKey) {
-      setMessages(prev => [...prev, { role: 'model', text: 'Assistente de IA não configurado. Adicione VITE_GROQ_API_KEY no ficheiro .env e reinicie o servidor.' }]);
+      setMessages(prev => [...prev, { role: 'model', text: t('ai_not_configured') }]);
       setLoading(false);
       return;
     }
@@ -75,11 +82,11 @@ const AIAgent: React.FC = () => {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const reply = data.choices?.[0]?.message?.content?.trim() || 'Não consegui gerar uma resposta. Tente novamente.';
+      const reply = data.choices?.[0]?.message?.content?.trim() || t('ai_no_response');
       setMessages(prev => [...prev, { role: 'model', text: reply }]);
     } catch (err) {
       console.error('[AIAgent]', err);
-      setMessages(prev => [...prev, { role: 'model', text: 'Erro temporário. Verifique a sua ligação e tente novamente.' }]);
+      setMessages(prev => [...prev, { role: 'model', text: t('ai_temp_error') }]);
     } finally {
       setLoading(false);
     }
@@ -90,14 +97,15 @@ const AIAgent: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-[500]">
+    <div className="fixed bottom-4 right-4 md:bottom-6 md:right-6 z-[500]">
       {/* ── Chat Widget ─────────────────────────────────── */}
       {isOpen && (
         <div
-          className="mb-4 flex flex-col overflow-hidden"
+          className="mb-3 flex flex-col overflow-hidden"
           style={{
-            width: '360px', height: '540px',
-            borderRadius: '24px',
+            width: 'min(360px, calc(100vw - 32px))',
+            height: 'min(540px, calc(100dvh - 120px))',
+            borderRadius: '20px',
             background: 'white',
             boxShadow: '0 24px 64px rgba(0,0,0,0.18), 0 4px 16px rgba(0,0,0,0.10)',
             border: '1px solid rgba(0,0,0,0.06)',
@@ -120,7 +128,7 @@ const AIAgent: React.FC = () => {
                 <h3 className="font-poppins font-bold text-white text-[14px] leading-none">{t('ai_agent_title')}</h3>
                 <div className="flex items-center gap-1.5 mt-1">
                   <span className="w-1.5 h-1.5 bg-[#69F0AE] rounded-full animate-pulse" />
-                  <span className="text-white/60 text-[10px] font-medium">Online · Núcleo Central</span>
+                  <span className="text-white/60 text-[10px] font-medium">{t('ai_online_core')}</span>
                 </div>
               </div>
             </div>
@@ -145,9 +153,9 @@ const AIAgent: React.FC = () => {
                 <div className="w-14 h-14 bg-[#E8F5E9] rounded-2xl flex items-center justify-center mb-3">
                   <Leaf size={28} className="text-[#2E7D32]" />
                 </div>
-                <p className="font-poppins font-bold text-[#1C1C1C] text-[14px] mb-1">Como posso ajudar?</p>
+                <p className="font-poppins font-bold text-[#1C1C1C] text-[14px] mb-1">{t('ai_how_help')}</p>
                 <p className="text-[#9A9A9A] text-[12px] leading-relaxed mb-5 max-w-[200px]">
-                  Sou especialista em agricultura e mercados de Moçambique
+                  {t('ai_expert_desc')}
                 </p>
                 <div className="flex flex-wrap gap-2 justify-center">
                   {SUGGESTIONS.map(s => (

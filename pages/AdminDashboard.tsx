@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { User, UserRole, EntityType, Order, ActivityLog, LogType } from '../types';
-import { MOZ_GEOGRAPHY, PLATFORM_COMMISSION_RATE, MOCK_USERS, CATEGORIES } from '../constants';
+import { MOZ_GEOGRAPHY, PLATFORM_COMMISSION_RATE, CATEGORIES } from '../constants';
 import { mockDb } from '../lib/mock_db';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers } from 'lucide-react';
+import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers, Globe, Upload, Building2, Menu, Pencil } from 'lucide-react';
 import { useLanguage } from '../LanguageContext';
 import Logo from '../components/Logo';
 import NotificationBell from '../components/NotificationBell';
@@ -17,11 +17,27 @@ interface AdminDashboardProps {
   products: any[];
   user: User | null;
   onAddProduct?: (p: any) => void;
+  onUpdateProduct?: (p: any) => void;
+  onDeleteProduct?: (id: string) => void;
 }
 
 type TabId = 'dashboard' | 'users' | 'suppliers' | 'buyers' | 'transporters' | 'partners' | 'products' | 'categories' | 'orders' | 'logistics' | 'ratings' | 'settings' | 'reports';
 
-const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddProduct }) => {
+const InputField = ({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) => (
+  <div>
+    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{label}</label>
+    <input {...props} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all bg-white" />
+  </div>
+);
+
+const TextareaField = ({ label, ...props }: { label: string } & React.TextareaHTMLAttributes<HTMLTextAreaElement>) => (
+  <div>
+    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{label}</label>
+    <textarea {...props} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all bg-white resize-none" />
+  </div>
+);
+
+const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddProduct, onUpdateProduct, onDeleteProduct }) => {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
@@ -29,6 +45,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
   const [orders, setOrders] = useState<Order[]>([]);
   const [deliveryRequests, setDeliveryRequests] = useState<DeliveryRequest[]>([]);
   const [selectedDelivery, setSelectedDelivery] = useState<DeliveryRequest | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
@@ -39,7 +56,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
   const [newProduct, setNewProduct] = useState({ name: '', price: '', stock: '', unit: 'Kg', categoryId: '1', description: '', isDried: false, image: '' });
   const [categories, setCategories] = useState(() => { const s = localStorage.getItem('agro_suste_categories'); return s ? JSON.parse(s) : CATEGORIES; });
   const [newCategory, setNewCategory] = useState({ name: '', icon: '📦' });
-  const [newPartner, setNewPartner] = useState({ entityName: '', email: '', phone: '', location: '' });
+  const [newPartner, setNewPartner] = useState({ entityName: '', entityType: EntityType.NGO_INTL, email: '', phone: '', province: '', district: '', website: '', mission: '', nuit: '', logo: '' });
+  const [editPartnerData, setEditPartnerData] = useState<{ entityName: string; entityType: string; email: string; phone: string; province: string; district: string; website: string; nuit: string; logo: string; } | null>(null);
+  const [editingProduct, setEditingProduct] = useState<any | null>(null);
+  const [editProd, setEditProd] = useState({ name: '', price: '', stock: '', unit: 'Kg', categoryId: '1', description: '', image: '' });
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [filterProvince, setFilterProvince] = useState('');
   const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
   const [filterYear, setFilterYear] = useState(new Date().getFullYear());
@@ -47,6 +69,56 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
 
   const isAuthorized = user && [UserRole.ADMIN, UserRole.STRATEGIC_PARTNER].includes(user.role as UserRole);
   const isAdmin = user && user.role === UserRole.ADMIN;
+
+  useEffect(() => {
+    if (selectedUser?.role === UserRole.STRATEGIC_PARTNER) {
+      setEditPartnerData({
+        entityName: selectedUser.entityName || selectedUser.fullName || '',
+        entityType: selectedUser.entityType || EntityType.NGO_INTL,
+        email: selectedUser.email || '',
+        phone: selectedUser.commercialPhone || selectedUser.phone || '',
+        province: selectedUser.province || '',
+        district: selectedUser.district || '',
+        website: (selectedUser as any).location || '',
+        nuit: (selectedUser as any).documents?.nuit || '',
+        logo: selectedUser.logo || '',
+      });
+    } else {
+      setEditPartnerData(null);
+    }
+  }, [selectedUser]);
+
+  const handleSavePartner = async () => {
+    if (!selectedUser || !editPartnerData) return;
+    const updated = {
+      ...selectedUser,
+      entityName: editPartnerData.entityName,
+      fullName: editPartnerData.entityName,
+      entityType: editPartnerData.entityType as EntityType,
+      email: editPartnerData.email,
+      phone: editPartnerData.phone,
+      commercialPhone: editPartnerData.phone,
+      province: editPartnerData.province,
+      district: editPartnerData.district,
+      location: editPartnerData.website,
+      logo: editPartnerData.logo || undefined,
+      documents: { nuit: editPartnerData.nuit },
+    };
+    await supabase.from('profiles').update({
+      full_name: editPartnerData.entityName,
+      entity_name: editPartnerData.entityName,
+      entity_type: editPartnerData.entityType,
+      email: editPartnerData.email,
+      phone: editPartnerData.phone,
+      commercial_phone: editPartnerData.phone,
+      province: editPartnerData.province,
+      district: editPartnerData.district,
+      logo: editPartnerData.logo || null,
+    }).eq('id', selectedUser.id);
+    mockDb.saveUser(updated as any);
+    setUsers(prev => prev.map(u => u.id === selectedUser.id ? updated as any : u));
+    setSelectedUser(updated as any);
+  };
 
   useEffect(() => {
     if (!isAuthorized) return;
@@ -82,7 +154,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     const local = mockDb.getUsers();
     const merged = [...supabaseUsers];
     local.forEach(lu => { if (!merged.find(u => u.id === lu.id || (lu.email && u.email === lu.email))) merged.push(lu); });
-    setUsers(merged.length > 0 ? merged : MOCK_USERS);
+    setUsers(merged);
     setActivityLogs(mockDb.getLogs());
     setDeliveryRequests(mockDb.getDeliveryRequests());
     const saved = localStorage.getItem('agro_suste_orders');
@@ -90,26 +162,371 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     setLoading(false);
   };
 
-  const generatePDF = () => {
-    const doc = new jsPDF();
-    const timestamp = new Date().toLocaleString('pt-MZ');
-    doc.setFillColor(27, 94, 32);
-    doc.rect(0, 0, 210, 40, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(22);
-    doc.setFont('helvetica', 'bold');
-    doc.text('AGRO-SUSTE MOÇAMBIQUE', 105, 20, { align: 'center' });
-    doc.setFontSize(10);
-    doc.text(t('admin_pdf_footer'), 105, 30, { align: 'center' });
-    doc.setTextColor(0, 0, 0);
-    doc.setFontSize(12);
-    doc.text(`${t('admin_pdf_type')}: ${reportType.toUpperCase()}`, 14, 50);
-    doc.text(`${t('admin_pdf_date')}: ${timestamp}`, 14, 56);
-    doc.text(`${t('admin_pdf_prov_label')}: ${filterProvince || t('admin_pdf_all')}`, 14, 62);
-    const salesVolume = filteredOrders.reduce((s, o) => s + o.total, 0);
-    autoTable(doc, { startY: 70, head: [[t('admin_pdf_indicator'), t('admin_pdf_value')]], body: [[t('admin_stats_total'), filteredUsers.length.toString()], [t('admin_stats_sellers'), filteredUsers.filter(u => u.role === UserRole.SELLER).length.toString()], [t('admin_stats_buyers'), filteredUsers.filter(u => u.role === UserRole.BUYER).length.toString()], [`${t('admin_sales_volume')} (MZN)`, salesVolume.toLocaleString()], [`${t('admin_cumulative_commission')} (MZN)`, filteredOrders.reduce((s, o) => s + (o.commission || 0), 0).toLocaleString()]], theme: 'striped', headStyles: { fillColor: [27, 94, 32] } });
-    autoTable(doc, { startY: (doc as any).lastAutoTable.finalY + 15, head: [[t('admin_pdf_name'), t('admin_pdf_role'), t('admin_pdf_province'), t('admin_pdf_district'), t('admin_pdf_status')]], body: users.map(u => [u.fullName, u.role, u.province || '', u.district || '', u.status.toUpperCase()]), theme: 'grid', headStyles: { fillColor: [67, 160, 71] }, styles: { fontSize: 8 } });
-    doc.save(`Relatorio_AgroSuste_${reportType}_${Date.now()}.pdf`);
+  const generatePDF = async () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const W = 210, H = 297, M = 14, CW = W - M * 2;
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('pt-MZ', { day: '2-digit', month: 'long', year: 'numeric' });
+    const timeStr = now.toLocaleString('pt-MZ');
+
+    // ── Palette ──────────────────────────────────────────────────────
+    const DG: [number,number,number] = [27, 94, 32];
+    const MG: [number,number,number] = [46, 125, 50];
+    const LG: [number,number,number] = [76, 175, 80];
+    const VLG: [number,number,number] = [232, 245, 232];
+    const GOLD: [number,number,number] = [195, 148, 60];
+    const BLU: [number,number,number] = [37, 99, 235];
+    const PUR: [number,number,number] = [109, 40, 217];
+    const AMB: [number,number,number] = [202, 100, 6];
+    const TEA: [number,number,number] = [15, 118, 110];
+    const WH: [number,number,number] = [255,255,255];
+    const BLK: [number,number,number] = [22, 22, 22];
+    const GRY: [number,number,number] = [100, 110, 120];
+    const LGR: [number,number,number] = [245, 247, 245];
+    const MGR: [number,number,number] = [210, 215, 210];
+
+    const sf = (c: [number,number,number]) => doc.setFillColor(c[0], c[1], c[2]);
+    const sc = (c: [number,number,number]) => doc.setTextColor(c[0], c[1], c[2]);
+    const fr = (x: number, y: number, w: number, h: number, r = 0) => {
+      if (r > 0) doc.roundedRect(x, y, w, h, r, r, 'F');
+      else doc.rect(x, y, w, h, 'F');
+    };
+
+    // ── Logo real (AgroSuste leaf) → canvas → base64 ─────────────────
+    const logoImgData = await new Promise<string>((resolve) => {
+      const svgMarkup = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none"><rect width="100" height="100" rx="22" fill="#1B5E20"/><path stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M50 85C50 85 32 78 20 60C8 42 10 25 10 25C10 25 28 22 42 35C56 48 60 65 60 65"/><path stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M48 28C48 28 65 15 85 18C105 21 95 45 95 45"/><path stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M68 45C68 45 78 35 88 38C98 41 90 60 90 60C90 60 75 75 55 85"/></svg>`;
+      const blob = new Blob([svgMarkup], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 200; canvas.height = 200;
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.drawImage(img, 0, 0, 200, 200);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+      img.src = url;
+    });
+
+    // ── Data ─────────────────────────────────────────────────────────
+    const salesVol = filteredOrders.reduce((s, o) => s + o.total, 0);
+    const commission = filteredOrders.reduce((s, o) => s + (o.commission || 0), 0);
+    const totalU = filteredUsers.length;
+    const sellers = filteredUsers.filter(u => u.role === UserRole.SELLER).length;
+    const buyers = filteredUsers.filter(u => u.role === UserRole.BUYER).length;
+    const transporters = filteredUsers.filter(u => u.role === UserRole.TRANSPORTER).length;
+    const partners = filteredUsers.filter(u => u.role === UserRole.STRATEGIC_PARTNER).length;
+    const approved = users.filter(u => u.isApproved).length;
+    const approvalRate = totalU > 0 ? Math.round((approved / totalU) * 100) : 0;
+    const avgOrder = filteredOrders.length > 0 ? Math.round(salesVol / filteredOrders.length) : 0;
+
+    const provMap: Record<string, number> = {};
+    users.forEach(u => { if (u.province) provMap[u.province] = (provMap[u.province] || 0) + 1; });
+    const topProvs = Object.entries(provMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+    const rTypeMap: Record<string, string> = { general: 'RELATÓRIO GERAL', weekly: 'RELATÓRIO SEMANAL', monthly: 'RELATÓRIO MENSAL' };
+    const rLabel = rTypeMap[reportType] || 'RELATÓRIO';
+
+    // ════════════════════════════════════════════════════════════════
+    // HEADER
+    // ════════════════════════════════════════════════════════════════
+    sf([20, 76, 24]); fr(0, 0, W, 28);
+    sf(DG); fr(0, 28, W, 26);
+
+    // Decorative orbs
+    sf([36, 106, 40]); doc.circle(196, 8, 32, 'F');
+    sf([30, 96, 34]); doc.circle(196, 8, 22, 'F');
+    sf([22, 82, 26]); doc.circle(12, 56, 18, 'F');
+    sf([46, 128, 52]); doc.circle(78, -3, 13, 'F');
+    sf([54, 140, 58]); doc.circle(152, 58, 9, 'F');
+
+    // Logo mark — AgroSuste leaf logo
+    const lx = M + 9, ly = 27;
+    if (logoImgData) {
+      doc.addImage(logoImgData, 'PNG', lx - 10, ly - 10, 20, 20);
+    } else {
+      sf(DG); fr(lx - 10, ly - 10, 20, 20, 4);
+    }
+
+    // Title
+    sc(WH);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(20);
+    doc.text('AGRO-SUSTE MARKET', M + 23, 20);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    sc([160, 215, 162]);
+    doc.text('Plataforma Oficial de Escoamento Agrícola · Moçambique', M + 23, 28.5);
+
+    // Report type badge
+    sf([0, 55, 4]); fr(M + 23, 33, 64, 11, 3);
+    sf(GOLD); fr(M + 23, 33, 2.5, 11);
+    sc(GOLD); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+    doc.text(rLabel, M + 57, 40, { align: 'center' });
+
+    // Date (top-right)
+    sc([195, 230, 196]); doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+    doc.text(dateStr, W - M, 22, { align: 'right' });
+    sc([155, 200, 157]); doc.setFontSize(6.5);
+    doc.text(timeStr, W - M, 29.5, { align: 'right' });
+
+    // Gold accent separator
+    sf(GOLD); fr(0, 54, W, 1.6);
+
+    // ── Meta info bar ────────────────────────────────────────────────
+    sf(LGR); fr(0, 55.6, W, 15);
+    doc.setDrawColor(210, 215, 210); doc.setLineWidth(0.2);
+    doc.line(0, 70.6, W, 70.6);
+
+    const metaItems: [string, string][] = [
+      ['TIPO', { general: 'Geral', weekly: 'Semanal', monthly: 'Mensal' }[reportType] || 'Geral'],
+      ['FILTRO', filterProvince || 'Nacional'],
+      ['UTILIZADORES', totalU.toString()],
+      ['ENCOMENDAS', filteredOrders.length.toString()],
+    ];
+    metaItems.forEach(([k, v], i) => {
+      const mx = M + i * (CW / 4) + CW / 8;
+      sc(GRY); doc.setFont('helvetica', 'normal'); doc.setFontSize(6);
+      doc.text(k, mx, 62, { align: 'center' });
+      sc(DG); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+      doc.text(v, mx, 68, { align: 'center' });
+      if (i < 3) { sf(MGR); fr(M + (i + 1) * (CW / 4) - 0.2, 58.5, 0.4, 9); }
+    });
+
+    // ════════════════════════════════════════════════════════════════
+    // KPI CARDS
+    // ════════════════════════════════════════════════════════════════
+    let y = 78;
+    sc(BLK); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    doc.text('SUMÁRIO EXECUTIVO', M, y);
+    sf(LG); fr(M, y + 2, 44, 0.7);
+    y += 8;
+
+    const kpis: Array<{ lbl: string; val: string; sub: string; color: [number,number,number] }> = [
+      { lbl: 'Total Utilizadores', val: totalU.toString(), sub: 'registados', color: BLU },
+      { lbl: 'Volume de Vendas', val: salesVol >= 1000 ? `${(salesVol / 1000).toFixed(1)}k` : salesVol.toString(), sub: 'MZN', color: MG },
+      { lbl: 'Comissão Total', val: commission >= 1000 ? `${(commission / 1000).toFixed(1)}k` : commission.toString(), sub: 'MZN', color: PUR },
+      { lbl: 'Taxa de Aprovação', val: `${approvalRate}%`, sub: 'contas validadas', color: AMB },
+    ];
+
+    const kW = (CW - 9) / 4;
+    kpis.forEach((k, i) => {
+      const kx = M + i * (kW + 3);
+      // Drop shadow
+      sf(MGR); fr(kx + 0.7, y + 0.7, kW, 30, 4);
+      // Card body
+      sf(WH); fr(kx, y, kW, 30, 4);
+      // Color stripe
+      sf(k.color); fr(kx, y, kW, 4, 3); fr(kx, y + 2, kW, 2);
+      // Value
+      sc(k.color); doc.setFont('helvetica', 'bold'); doc.setFontSize(18);
+      doc.text(k.val, kx + kW / 2, y + 16.5, { align: 'center' });
+      // Sub label
+      sc(GRY); doc.setFont('helvetica', 'normal'); doc.setFontSize(6);
+      doc.text(k.sub, kx + kW / 2, y + 21.5, { align: 'center' });
+      // Title
+      sc(BLK); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8);
+      doc.text(k.lbl, kx + kW / 2, y + 27.5, { align: 'center' });
+    });
+    y += 38;
+
+    // ════════════════════════════════════════════════════════════════
+    // CHARTS ROW  (bar chart left | quick stats right)
+    // ════════════════════════════════════════════════════════════════
+    sc(BLK); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    doc.text('ANÁLISE DE PERFIS', M, y);
+    sf(GOLD); fr(M, y + 2, 38, 0.7);
+    y += 8;
+
+    const chartColW = 116, statsColW = CW - chartColW - 4, chartH = 50;
+
+    // Bar chart card
+    sf(LGR); fr(M, y, chartColW, chartH, 4);
+    sf(DG); fr(M, y, chartColW, 7, 4); fr(M, y + 4, chartColW, 3);
+    sc(WH); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5);
+    doc.text('DISTRIBUIÇÃO POR FUNÇÃO', M + chartColW / 2, y + 4.8, { align: 'center' });
+
+    const barRoles = [
+      { name: 'Produtores',     n: sellers,     c: MG  },
+      { name: 'Compradores',    n: buyers,       c: BLU },
+      { name: 'Transportadores',n: transporters, c: AMB },
+      { name: 'Parceiros',      n: partners,     c: PUR },
+    ];
+    const maxN = Math.max(...barRoles.map(r => r.n), 1);
+    const maxBW = chartColW - 56;
+
+    barRoles.forEach((r, i) => {
+      const by = y + 10 + i * 10;
+      const bw = Math.max((r.n / maxN) * maxBW, r.n > 0 ? 1.5 : 0);
+      const pct = totalU > 0 ? Math.round((r.n / totalU) * 100) : 0;
+
+      sc(BLK); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5);
+      doc.text(r.name, M + 4, by + 4.8);
+
+      sf(MGR); fr(M + 40, by + 1, maxBW, 6, 2);
+      if (bw > 0) { sf(r.c); fr(M + 40, by + 1, bw, 6, 2); }
+
+      // Value pill
+      sf(r.c); fr(M + 40 + maxBW + 2, by + 1, 18, 6, 2);
+      sc(WH); doc.setFont('helvetica', 'bold'); doc.setFontSize(5.8);
+      doc.text(`${r.n} · ${pct}%`, M + 40 + maxBW + 11, by + 5, { align: 'center' });
+    });
+
+    // Stats card (right column)
+    const sx = M + chartColW + 4;
+    sf(DG); fr(sx, y, statsColW, chartH, 4);
+    sf(WH); fr(sx + 2, y + 2, statsColW - 4, chartH - 4, 3);
+
+    sc(DG); doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+    doc.text('MÉTRICAS-CHAVE', sx + statsColW / 2, y + 7, { align: 'center' });
+    sf(LG); fr(sx + 8, y + 9, statsColW - 16, 0.5);
+
+    const qStats = [
+      { lbl: 'Activos / Online', val: users.filter(u => ['active','online'].includes(u.status)).length.toString() },
+      { lbl: 'Encomendas totais', val: filteredOrders.length.toString() },
+      { lbl: 'Receita média/encom.', val: `${avgOrder.toLocaleString()} MZN` },
+      { lbl: 'Contas aprovadas', val: `${approved} (${approvalRate}%)` },
+    ];
+    qStats.forEach((s, i) => {
+      const qy = y + 13 + i * 9;
+      sf(i % 2 === 0 ? VLG : WH); fr(sx + 3, qy, statsColW - 6, 8, 2);
+      sc(GRY); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.2);
+      doc.text(s.lbl, sx + 6, qy + 5.2);
+      sc(DG); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2);
+      doc.text(s.val, sx + statsColW - 5, qy + 5.2, { align: 'right' });
+    });
+
+    y += chartH + 8;
+
+    // ════════════════════════════════════════════════════════════════
+    // GEOGRAPHIC DISTRIBUTION
+    // ════════════════════════════════════════════════════════════════
+    if (topProvs.length > 0) {
+      if (y + 45 > H - 15) { doc.addPage(); y = M + 5; }
+      sc(BLK); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+      doc.text('DISTRIBUIÇÃO GEOGRÁFICA', M, y);
+      sf(TEA); fr(M, y + 2, 54, 0.7);
+      y += 8;
+
+      const provH = topProvs.length * 9 + 10;
+      sf(LGR); fr(M, y, CW, provH, 4);
+      sf(TEA); fr(M, y, CW, 7, 4); fr(M, y + 4, CW, 3);
+      sc(WH); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5);
+      doc.text('TOP PROVÍNCIAS POR VOLUME DE UTILIZADORES', M + CW / 2, y + 4.8, { align: 'center' });
+
+      const maxPU = topProvs[0][1];
+      const provBW = CW - 58;
+      const provColors: [number,number,number][] = [DG, MG, LG, [129,199,132], [165,214,167]];
+
+      topProvs.forEach(([prov, cnt], i) => {
+        const py = y + 10 + i * 9;
+        const pw = Math.max((cnt / maxPU) * provBW, cnt > 0 ? 2 : 0);
+        const pct = totalU > 0 ? Math.round((cnt / totalU) * 100) : 0;
+
+        sc(BLK); doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+        doc.text(`${i + 1}.  ${prov}`, M + 3, py + 5);
+
+        sf(MGR); fr(M + 44, py, provBW, 7, 2);
+        sf(provColors[i]); fr(M + 44, py, pw, 7, 2);
+
+        if (pw > 10) {
+          sc(WH); doc.setFont('helvetica', 'bold'); doc.setFontSize(5.5);
+          doc.text(`${cnt}`, M + 44 + pw - 5, py + 4.8);
+        }
+        sc(GRY); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.2);
+        doc.text(`${pct}%`, M + 44 + provBW + 3, py + 5);
+      });
+
+      y += provH + 8;
+    }
+
+    // ════════════════════════════════════════════════════════════════
+    // USERS DIRECTORY TABLE
+    // ════════════════════════════════════════════════════════════════
+    if (y + 50 > H - 15) { doc.addPage(); y = M + 5; }
+    sc(BLK); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    doc.text('DIRECTÓRIO DE UTILIZADORES', M, y);
+    sf(LG); fr(M, y + 2, 60, 0.7);
+    y += 6;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
+      head: [['Nome Completo', 'Função', 'Província', 'Contacto', 'Estado']],
+      body: filteredUsers.map(u => [
+        u.fullName || '—',
+        u.role || '—',
+        u.province || '—',
+        u.phone || u.email || '—',
+        (u.status || '—').toUpperCase(),
+      ]),
+      theme: 'grid',
+      headStyles: {
+        fillColor: DG,
+        textColor: [255, 255, 255],
+        fontSize: 7.5,
+        fontStyle: 'bold',
+        halign: 'center',
+        cellPadding: 3.5,
+      },
+      alternateRowStyles: { fillColor: [248, 252, 248] },
+      bodyStyles: { fontSize: 7, cellPadding: 3, textColor: BLK },
+      columnStyles: {
+        0: { fontStyle: 'bold', cellWidth: 45 },
+        1: { cellWidth: 32, halign: 'center' },
+        2: { cellWidth: 28, halign: 'center' },
+        3: { cellWidth: 43 },
+        4: { cellWidth: 24, halign: 'center' },
+      },
+      didParseCell: (data) => {
+        if (data.section !== 'body') return;
+        if (data.column.index === 4) {
+          const st = ((data.cell.raw as string) || '').toUpperCase();
+          const ok = ['ACTIVE', 'ONLINE', 'APPROVED'].some(s => st.includes(s));
+          const blocked = st.includes('BLOCK');
+          data.cell.styles.fillColor = ok ? [220, 242, 220] : blocked ? [254, 220, 220] : [245, 246, 247];
+          data.cell.styles.textColor = (ok ? DG : blocked ? [185, 28, 28] : GRY) as [number,number,number];
+          data.cell.styles.fontStyle = 'bold';
+        }
+        if (data.column.index === 1) {
+          const role = data.cell.raw as string;
+          const cm: Record<string, [number,number,number]> = {
+            [UserRole.SELLER]: MG,
+            [UserRole.BUYER]: BLU,
+            [UserRole.TRANSPORTER]: AMB,
+            [UserRole.ADMIN]: PUR,
+            [UserRole.STRATEGIC_PARTNER]: [79, 70, 229],
+            [UserRole.EXTENSIONIST]: TEA,
+          };
+          data.cell.styles.textColor = cm[role] || GRY;
+          data.cell.styles.fontStyle = 'bold';
+        }
+      },
+    });
+
+    // ════════════════════════════════════════════════════════════════
+    // FOOTER — applied to every page
+    // ════════════════════════════════════════════════════════════════
+    const totalPages = (doc as any).internal.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      const fY = H - 11;
+      sf(DG); fr(0, fY, W, 11);
+      sf(GOLD); fr(0, fY, W, 0.9);
+      // Left
+      sc(WH); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
+      doc.text('AGRO-SUSTE MARKET  ·  Documento Oficial Confidencial  ·  © 2025', M, fY + 5.5);
+      // Center page number
+      sc(GOLD); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+      doc.text(`${p} / ${totalPages}`, W / 2, fY + 5.5, { align: 'center' });
+      // Right
+      sc([160, 210, 162]); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
+      doc.text('agrosuste.co.mz  ·  Maputo, Moçambique', W - M, fY + 5.5, { align: 'right' });
+    }
+
+    doc.save(`AgroSuste_${rLabel.replace(/ /g, '_')}_${now.toISOString().split('T')[0]}.pdf`);
   };
 
   const handleAddCategory = (e: React.FormEvent) => {
@@ -122,23 +539,178 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     setShowAddModal(false);
   };
 
-  const handleAddNewEntity = (e: React.FormEvent) => {
+  const openEditProduct = (p: any) => {
+    setEditingProduct(p);
+    setEditProd({
+      name: p.name,
+      price: String(p.price),
+      stock: String(p.stock),
+      unit: p.unit,
+      categoryId: p.categoryId,
+      description: p.description || '',
+      image: p.images?.[0] || '',
+    });
+  };
+
+  const handleEditProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    const fallbackImg = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80';
+    const updated = {
+      ...editingProduct,
+      name: editProd.name,
+      description: editProd.description || editProd.name,
+      price: Number(editProd.price),
+      unit: editProd.unit,
+      stock: Number(editProd.stock),
+      categoryId: editProd.categoryId,
+      images: [editProd.image || editingProduct.images?.[0] || fallbackImg],
+    };
+    if (onUpdateProduct) onUpdateProduct(updated);
+    setEditingProduct(null);
+
+    (async () => {
+      let finalImg = editProd.image || editingProduct.images?.[0] || fallbackImg;
+      if (editProd.image?.startsWith('data:')) {
+        try {
+          const res = await fetch(editProd.image);
+          const blob = await res.blob();
+          const path = `products/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+          const { data: upData, error: upErr } = await supabase.storage.from('product-images').upload(path, blob, { contentType: 'image/jpeg' });
+          if (!upErr && upData) finalImg = supabase.storage.from('product-images').getPublicUrl(upData.path).data.publicUrl;
+        } catch {}
+      }
+      await supabase.from('products').upsert({
+        id: updated.id,
+        producer_id: updated.producerId,
+        category_id: updated.categoryId,
+        name: updated.name,
+        description: updated.description,
+        price: updated.price,
+        unit: updated.unit,
+        stock: updated.stock,
+        images: [finalImg],
+        is_dried: updated.isDried || false,
+      }, { onConflict: 'id' });
+    })();
+  };
+
+  const handleAddNewEntity = async (e: React.FormEvent) => {
     e.preventDefault();
     if (activeTab === 'products') {
-      const prod = { id: `admin-prod-${Date.now()}`, producerId: user?.id || 'admin', producerName: user?.fullName || 'AgroSuste', categoryId: newProduct.categoryId, name: newProduct.name, description: newProduct.description || newProduct.name, price: Number(newProduct.price), unit: newProduct.unit, stock: Number(newProduct.stock), images: [newProduct.image || 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'], isDried: newProduct.isDried, isAdminProduct: true, createdAt: new Date().toISOString() };
-      mockDb.saveProduct(prod);
-      if (onAddProduct) onAddProduct(prod);
-      mockDb.logActivity({ userId: user?.id || 'admin', userName: user?.fullName || 'Admin', userRole: UserRole.ADMIN, type: LogType.PRODUCT_ADD, description: `Publicou: ${prod.name}` });
-      setShowAddModal(false);
-      setNewProduct({ name: '', price: '', stock: '', unit: 'Kg', categoryId: '1', description: '', isDried: false, image: '' });
+      setSaving(true);
+      setSaveError(null);
+      try {
+        const imageBase64 = newProduct.image;
+        const fallbackImg = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80';
+
+        // Upload image to storage if base64
+        let finalImageUrl = (imageBase64 && !imageBase64.startsWith('data:')) ? imageBase64 : fallbackImg;
+        if (imageBase64?.startsWith('data:')) {
+          try {
+            const res = await fetch(imageBase64);
+            const blob = await res.blob();
+            const path = `products/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+            const { data: upData, error: upErr } = await supabase.storage.from('product-images').upload(path, blob, { contentType: 'image/jpeg' });
+            if (!upErr && upData) finalImageUrl = supabase.storage.from('product-images').getPublicUrl(upData.path).data.publicUrl;
+          } catch {}
+        }
+
+        const newId = crypto.randomUUID();
+        const prod = {
+          id: newId,
+          producerId: user?.id || '',
+          producerName: user?.fullName || 'AgroSuste',
+          categoryId: newProduct.categoryId,
+          name: newProduct.name,
+          description: newProduct.description || newProduct.name,
+          price: Number(newProduct.price),
+          unit: newProduct.unit,
+          stock: Number(newProduct.stock),
+          images: [finalImageUrl],
+          isDried: newProduct.isDried,
+        };
+
+        // Optimistic update — show product immediately
+        if (onAddProduct) onAddProduct(prod);
+        setShowAddModal(false);
+        setSaveError(null);
+        setNewProduct({ name: '', price: '', stock: '', unit: 'Kg', categoryId: '1', description: '', isDried: false, image: '' });
+        mockDb.logActivity({ userId: user?.id || 'admin', userName: user?.fullName || 'Admin', userRole: UserRole.ADMIN, type: LogType.PRODUCT_ADD, description: `Publicou: ${prod.name}` });
+
+        // Persist to Supabase — same pattern as Profile.tsx which works
+        const { error: sbErr } = await supabase.from('products').upsert({
+          id: prod.id,
+          producer_id: prod.producerId,
+          producer_name: prod.producerName,
+          category_id: prod.categoryId,
+          name: prod.name,
+          description: prod.description,
+          price: prod.price,
+          unit: prod.unit,
+          stock: prod.stock,
+          images: prod.images,
+          is_dried: prod.isDried,
+        }, { onConflict: 'id' });
+
+        if (sbErr) {
+          console.error('[AdminDashboard] upsert error:', sbErr.code, sbErr.message, sbErr.details, sbErr.hint);
+          setSaveError(`Produto adicionado localmente mas não guardado na base de dados: ${sbErr.message}`);
+          setSaving(false);
+          return;
+        }
+      } catch (err: any) {
+        console.error('[AdminDashboard] unexpected error:', err);
+        setSaveError(`Erro inesperado: ${err?.message || String(err)}`);
+      } finally {
+        setSaving(false);
+      }
     } else if (activeTab === 'categories') {
       handleAddCategory(e);
     } else if (activeTab === 'partners') {
-      const partner = { id: `admin-part-${Date.now()}`, email: newPartner.email, fullName: newPartner.entityName, phone: newPartner.phone, commercialPhone: newPartner.phone, role: UserRole.STRATEGIC_PARTNER, entityType: EntityType.NGO_INTL, entityName: newPartner.entityName, district: newPartner.location, province: newPartner.location, country: 'Moçambique', status: 'active', isApproved: true, balance: 0, linkedAccounts: [] };
-      mockDb.saveUser(partner as any);
+      const newId = crypto.randomUUID();
+      const partner = {
+        id: newId,
+        email: newPartner.email,
+        fullName: newPartner.entityName,
+        phone: newPartner.phone,
+        commercialPhone: newPartner.phone,
+        role: UserRole.STRATEGIC_PARTNER,
+        entityType: newPartner.entityType,
+        entityName: newPartner.entityName,
+        province: newPartner.province,
+        district: newPartner.district,
+        country: 'Moçambique',
+        status: 'active',
+        isApproved: true,
+        balance: 0,
+        linkedAccounts: [],
+        logo: newPartner.logo || undefined,
+        documents: { nuit: newPartner.nuit },
+        location: newPartner.website,
+      };
+      const { error: sbErr } = await supabase.from('profiles').insert({
+        id: newId,
+        email: newPartner.email,
+        full_name: newPartner.entityName,
+        phone: newPartner.phone,
+        commercial_phone: newPartner.phone,
+        role: UserRole.STRATEGIC_PARTNER,
+        entity_type: newPartner.entityType,
+        entity_name: newPartner.entityName,
+        province: newPartner.province,
+        district: newPartner.district,
+        country: 'Moçambique',
+        status: 'active',
+        isapproved: true,
+        balance: 0,
+        linked_accounts: [],
+        logo: newPartner.logo || null,
+      });
+      if (sbErr) mockDb.saveUser(partner as any);
       setUsers(prev => [...prev, partner as any]);
       setShowAddModal(false);
-      setNewPartner({ entityName: '', email: '', phone: '', location: '' });
+      setNewPartner({ entityName: '', entityType: EntityType.NGO_INTL, email: '', phone: '', province: '', district: '', website: '', mission: '', nuit: '', logo: '' });
     } else {
       let fixedRole = newUser.role;
       if (activeTab === 'suppliers') fixedRole = UserRole.SELLER;
@@ -152,11 +724,29 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     }
   };
 
-  const handleDeleteUser = (userId: string, userName: string) => {
-    if (window.confirm(`Eliminar ${userName}? Esta acção é irreversível.`)) {
-      mockDb.deleteUser(userId);
-      setUsers(prev => prev.filter(u => u.id !== userId));
-    }
+  const handleDeleteUser = async (userId: string, userName: string) => {
+    if (!window.confirm(`Eliminar ${userName}? Esta acção é irreversível.`)) return;
+    await supabase.from('profiles').delete().eq('id', userId);
+    mockDb.deleteUser(userId);
+    setUsers(prev => prev.filter(u => u.id !== userId));
+  };
+
+  const handleDeleteProduct = async (productId: string, productName: string) => {
+    if (!window.confirm(`Eliminar "${productName}"? Esta acção é irreversível.`)) return;
+    await supabase.from('products').delete().eq('id', productId);
+    mockDb.deleteProduct(productId, user?.id || '', UserRole.ADMIN);
+    if (onDeleteProduct) onDeleteProduct(productId);
+    mockDb.logActivity({ userId: user?.id || 'admin', userName: user?.fullName || 'Admin', userRole: UserRole.ADMIN, type: LogType.PRODUCT_DEL, description: `Eliminou produto: ${productName}` });
+  };
+
+  const handleTogglePartnerStatus = (partnerId: string) => {
+    setUsers(prev => prev.map(u => {
+      if (u.id !== partnerId) return u;
+      const next = { ...u, status: u.status === 'inactive' ? 'active' : 'inactive' } as typeof u;
+      supabase.from('profiles').update({ status: next.status }).eq('id', partnerId).then(() => {});
+      mockDb.saveUser(next as any);
+      return next;
+    }));
   };
 
   const stats = {
@@ -212,13 +802,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
   const roleColors: Record<string, string> = { [UserRole.SELLER]: 'bg-emerald-50 text-emerald-700', [UserRole.BUYER]: 'bg-blue-50 text-blue-700', [UserRole.TRANSPORTER]: 'bg-amber-50 text-amber-700', [UserRole.ADMIN]: 'bg-purple-50 text-purple-700', [UserRole.STRATEGIC_PARTNER]: 'bg-indigo-50 text-indigo-700', [UserRole.EXTENSIONIST]: 'bg-teal-50 text-teal-700' };
   const statusColors: Record<string, string> = { online: 'text-emerald-600 bg-emerald-50', offline: 'text-gray-500 bg-gray-100', blocked: 'text-red-600 bg-red-50', active: 'text-emerald-600 bg-emerald-50', inactive: 'text-gray-500 bg-gray-100' };
 
-  const InputField = ({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) => (
-    <div>
-      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">{label}</label>
-      <input {...props} className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium transition-all bg-white" />
-    </div>
-  );
-
   return (
     <div className="flex h-screen bg-[#F5F5F0] font-inter overflow-hidden">
       {/* SIDEBAR */}
@@ -264,21 +847,58 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
         </div>
       </aside>
 
+      {/* MOBILE SIDEBAR OVERLAY */}
+      {mobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)}>
+          <div className="absolute left-0 top-0 bottom-0 w-[280px] bg-white flex flex-col shadow-2xl animate-in slide-in-from-left duration-250" onClick={e => e.stopPropagation()}>
+            <div className="h-[60px] border-b border-gray-100 flex items-center justify-between px-4">
+              <div className="flex items-center gap-2">
+                <Logo className="w-7 h-7" color="#2E7D32" />
+                <span className="font-bold text-sm text-[#1C1C1C]">AgroSuste <span className="text-[#2E7D32]">Admin</span></span>
+              </div>
+              <button onClick={() => setMobileMenuOpen(false)} className="p-2 rounded-xl hover:bg-gray-50 transition-colors"><X size={18} className="text-gray-500" /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+              {sidebarSections.map((section, si) => (
+                <div key={si} className={si > 0 ? 'mt-2' : ''}>
+                  {section.label && <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest px-3 py-2">{section.label}</p>}
+                  {section.items.map(item => (
+                    <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-sm font-semibold ${activeTab === item.id ? 'bg-[#1B5E20] text-white shadow-[0_4px_12px_rgba(27,94,32,0.25)]' : 'text-gray-500 hover:bg-gray-50 hover:text-[#1B5E20]'}`}>
+                      <span className={activeTab === item.id ? 'text-white' : 'text-gray-400'}>{item.icon}</span>
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="p-4 border-t border-gray-100">
+              <button onClick={handleLogout} className="w-full flex items-center gap-2 py-2.5 px-3 rounded-xl text-red-500 hover:bg-red-50 transition-colors font-bold text-sm border border-red-100">
+                <LogOut size={16} /> Sair da Conta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MOBILE HEADER */}
       <div className="md:hidden fixed top-0 left-0 right-0 bg-white border-b border-gray-100 h-[60px] flex items-center justify-between px-4 z-[100] shadow-sm">
         <div className="flex items-center gap-2">
-          <Logo className="w-7 h-7" color="#2E7D32" />
+          <button onClick={() => setMobileMenuOpen(true)} className="p-2 -ml-2 rounded-xl hover:bg-gray-50 transition-colors" aria-label="Abrir menu">
+            <Menu size={20} className="text-gray-600" />
+          </button>
+          <Logo className="w-6 h-6" color="#2E7D32" />
           <span className="font-bold text-sm text-[#1C1C1C]">AgroSuste <span className="text-[#2E7D32]">Admin</span></span>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <NotificationBell userId={user?.id} />
-          <button onClick={handleLogout} className="p-2 bg-red-50 rounded-lg text-red-500 border border-red-100"><LogOut size={18} /></button>
+          <span className="text-xs font-bold text-gray-500 bg-gray-100 px-2 py-1 rounded-lg capitalize">{activeTab}</span>
         </div>
       </div>
 
       {/* MAIN */}
       <main className="flex-1 overflow-y-auto h-full bg-[#F5F5F0] mt-[60px] md:mt-0" style={{ scrollbarWidth: 'none' }}>
-        <div className="p-6 lg:p-8 max-w-7xl mx-auto">
+        <div className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto">
           {/* PAGE HEADER */}
           <header className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-8 gap-4">
             <div>
@@ -436,23 +1056,74 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
           {/* PARTNERS */}
           {activeTab === 'partners' && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in duration-300">
-              {filteredUsers.filter(u => u.role === UserRole.STRATEGIC_PARTNER).map(u => (
-                <div key={u.id} className="bg-[#0F1729] p-6 rounded-3xl border border-[#1E2A3B] shadow-lg hover:shadow-2xl hover:-translate-y-1 hover:border-[#2A3B52] transition-all duration-300 group flex flex-col">
-                  <div className="flex items-start justify-between mb-5">
-                    <div className="w-14 h-14 rounded-2xl border border-white/10 flex items-center justify-center p-2 bg-white/5">
-                      {u.logo ? <img src={u.logo} alt={u.entityName} className="max-w-full max-h-full object-contain" /> : <ShieldCheck size={26} className="text-white/30" />}
+              {filteredUsers.filter(u => u.role === UserRole.STRATEGIC_PARTNER).map(u => {
+                const isInactive = u.status === 'inactive';
+                const entityLabel = u.entityType === EntityType.NGO_INTL ? 'ONG Internacional'
+                  : u.entityType === EntityType.ASSOCIATION ? 'Associação'
+                  : u.entityType === EntityType.COOPERATIVE ? 'Cooperativa'
+                  : u.entityType === EntityType.COMPANY ? 'Empresa'
+                  : 'Parceiro';
+                return (
+                  <div key={u.id} className={`relative p-6 rounded-3xl border shadow-lg transition-all duration-300 flex flex-col ${isInactive ? 'bg-[#0A0F1A] border-[#1A2130] opacity-60' : 'bg-[#0F1729] border-[#1E2A3B] hover:shadow-2xl hover:-translate-y-1 hover:border-[#2A3B52]'}`}>
+                    {/* Faixa inactivo */}
+                    {isInactive && (
+                      <div className="absolute top-3 right-3 flex items-center gap-1 bg-red-900/40 text-red-400 text-[9px] font-bold px-2 py-1 rounded-lg border border-red-800/40 uppercase tracking-widest">
+                        <Ban size={9} /> Inactivo
+                      </div>
+                    )}
+
+                    <div className="flex items-start justify-between mb-5">
+                      <div className="w-14 h-14 rounded-2xl border border-white/10 flex items-center justify-center p-2 bg-white/5 overflow-hidden">
+                        {u.logo ? <img src={u.logo} alt={u.entityName} className="max-w-full max-h-full object-contain" /> : <ShieldCheck size={26} className="text-white/30" />}
+                      </div>
+                      {!isInactive && (
+                        <span className="text-[9px] bg-white/10 text-white/60 font-bold px-2.5 py-1 rounded-lg border border-white/10 tracking-widest uppercase">Verificado</span>
+                      )}
                     </div>
-                    <span className="text-[9px] bg-white/10 text-white/60 font-bold px-2.5 py-1 rounded-lg border border-white/10 tracking-widest uppercase">Verificado</span>
+
+                    <h4 className="font-bold text-white text-base mb-0.5 leading-snug">{u.entityName || u.fullName}</h4>
+                    <p className="text-[10px] text-indigo-400/80 font-semibold mb-1 uppercase tracking-wider">{entityLabel}</p>
+                    <p className="text-xs text-white/40 mb-5">{[u.district, u.province].filter(Boolean).join(', ') || 'Global'}</p>
+
+                    <div className="mt-auto pt-4 border-t border-white/8 space-y-2.5">
+                      <div className="flex justify-between text-xs"><span className="text-white/40">Contacto</span><span className="font-semibold text-white/80">{u.commercialPhone || '—'}</span></div>
+                      <div className="flex justify-between text-xs"><span className="text-white/40">Email</span><span className="font-semibold text-white/80 truncate ml-2">{u.email}</span></div>
+                      {u.location && (
+                        <div className="flex justify-between text-xs items-center gap-1">
+                          <span className="text-white/40 flex items-center gap-1"><Globe size={10} />Web</span>
+                          <a href={u.location} target="_blank" rel="noopener noreferrer" className="font-semibold text-indigo-400 hover:text-indigo-300 truncate ml-2 max-w-[160px]">{u.location.replace(/^https?:\/\//, '')}</a>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Botões de acção */}
+                    <div className="mt-4 flex gap-2">
+                      <button
+                        onClick={() => setSelectedUser(u)}
+                        className="flex-1 py-2.5 rounded-xl border border-white/20 text-white/70 font-bold text-xs hover:bg-white/10 hover:text-white hover:border-white/40 transition-all"
+                      >
+                        {t('admin_partner_manage')}
+                      </button>
+                      <button
+                        onClick={() => handleTogglePartnerStatus(u.id)}
+                        title={isInactive ? 'Activar parceiro' : 'Desactivar parceiro'}
+                        className={`px-3 py-2.5 rounded-xl border font-bold text-xs transition-all ${isInactive ? 'border-emerald-700/50 text-emerald-400 hover:bg-emerald-900/30' : 'border-amber-700/40 text-amber-400 hover:bg-amber-900/30'}`}
+                      >
+                        {isInactive ? <CheckCircle size={15} /> : <Ban size={15} />}
+                      </button>
+                      {isAdmin && (
+                        <button
+                          onClick={() => handleDeleteUser(u.id, u.entityName || u.fullName)}
+                          title="Eliminar parceiro"
+                          className="px-3 py-2.5 rounded-xl border border-red-800/40 text-red-400 hover:bg-red-900/30 font-bold text-xs transition-all"
+                        >
+                          <XCircle size={15} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <h4 className="font-bold text-white text-base mb-1 leading-snug">{u.entityName || u.fullName}</h4>
-                  <p className="text-xs text-white/40 mb-5">{u.district || u.province || 'Global'}</p>
-                  <div className="mt-auto pt-4 border-t border-white/8 space-y-2.5">
-                    <div className="flex justify-between text-xs"><span className="text-white/40">Contacto</span><span className="font-semibold text-white/80">{u.commercialPhone || '—'}</span></div>
-                    <div className="flex justify-between text-xs"><span className="text-white/40">Email</span><span className="font-semibold text-white/80 truncate ml-2">{u.email}</span></div>
-                  </div>
-                  <button onClick={() => setSelectedUser(u)} className="mt-5 w-full py-2.5 rounded-xl border border-white/20 text-white/70 font-bold text-xs hover:bg-white/10 hover:text-white hover:border-white/40 transition-all">{t('admin_partner_manage')}</button>
-                </div>
-              ))}
+                );
+              })}
               {filteredUsers.filter(u => u.role === UserRole.STRATEGIC_PARTNER).length === 0 && (
                 <div className="col-span-3 bg-[#0F1729] rounded-3xl p-16 text-center border border-[#1E2A3B]">
                   <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mx-auto mb-4"><ShieldCheck size={28} className="text-white/20" /></div>
@@ -465,6 +1136,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
           {/* PRODUCTS */}
           {activeTab === 'products' && (
             <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden animate-in fade-in duration-300">
+              {saveError && (
+                <div className="mx-4 mt-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 font-medium flex items-start justify-between gap-3">
+                  <span>{saveError}</span>
+                  <button onClick={() => setSaveError(null)} className="shrink-0 text-red-400 hover:text-red-600 font-bold">✕</button>
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
@@ -488,7 +1165,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                               </div>
                             </div>
                           </td>
-                          <td className="py-4 px-6"><span className="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-lg font-semibold">{cat?.icon} {cat?.name || 'Geral'}</span></td>
+                          <td className="py-4 px-6"><span className="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-lg font-semibold">{cat?.icon} {cat ? t(cat.name as any) : 'Geral'}</span></td>
                           <td className="py-4 px-6"><p className="font-bold text-sm text-[#1C1C1C]">{p.price.toLocaleString()} <span className="text-gray-400 font-normal">MZN</span></p></td>
                           <td className="py-4 px-6">
                             <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold ${p.stock > 10 ? 'bg-emerald-50 text-emerald-700' : p.stock > 0 ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-600'}`}>
@@ -496,8 +1173,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                               {p.stock} {p.unit}
                             </span>
                           </td>
-                          <td className="py-4 px-6 text-right">
-                            <button className="opacity-0 group-hover:opacity-100 p-2 bg-red-50 text-red-400 hover:text-red-600 rounded-xl transition-all"><XCircle size={16} /></button>
+                          <td className="py-4 px-6">
+                            <div className="flex items-center justify-end gap-2">
+                              <button onClick={() => openEditProduct(p)} title="Editar produto" className="opacity-0 group-hover:opacity-100 p-2 bg-blue-50 text-blue-400 hover:text-blue-600 rounded-xl transition-all"><Pencil size={15} /></button>
+                              <button onClick={() => handleDeleteProduct(p.id, p.name)} title="Eliminar produto" className="opacity-0 group-hover:opacity-100 p-2 bg-red-50 text-red-400 hover:text-red-600 rounded-xl transition-all"><XCircle size={16} /></button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -516,7 +1196,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                 <div key={c.id} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-[#2E7D32]/20 transition-all group flex items-center gap-4">
                   <div className="w-12 h-12 bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0">{c.icon}</div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-sm text-[#1C1C1C]">{c.name}</p>
+                    <p className="font-bold text-sm text-[#1C1C1C]">{t(c.name as any)}</p>
                     <span className="text-[9px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-md">Ativa</span>
                   </div>
                   <button className="opacity-0 group-hover:opacity-100 p-2 bg-gray-50 text-gray-400 hover:text-[#2E7D32] rounded-xl transition-all"><Settings size={15} /></button>
@@ -548,7 +1228,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                             <span className={`w-1.5 h-1.5 rounded-full ${o.status === 'entregue' ? 'bg-emerald-500' : 'bg-amber-500'}`} />{o.status}
                           </span>
                         </td>
-                        <td className="py-4 px-6 text-right"><button className="p-2 text-gray-400 hover:text-[#2E7D32] hover:bg-emerald-50 rounded-xl transition-colors"><Eye size={15} /></button></td>
+                        <td className="py-4 px-6 text-right"><button onClick={() => setSelectedOrder(o)} className="p-2 text-gray-400 hover:text-[#2E7D32] hover:bg-emerald-50 rounded-xl transition-colors"><Eye size={15} /></button></td>
                       </tr>
                     ))}
                     {orders.length === 0 && <tr><td colSpan={5} className="py-16 text-center text-gray-400 text-sm">{t('admin_no_orders')}</td></tr>}
@@ -668,45 +1348,224 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
       {selectedUser && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="bg-gradient-to-r from-[#1B5E20] to-[#2E7D32] p-6 text-white flex justify-between items-center">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center font-bold text-xl">{selectedUser.fullName[0]}</div>
-                <div>
-                  <h3 className="font-bold text-lg leading-none">{selectedUser.fullName}</h3>
-                  <p className="text-white/70 text-xs mt-1">{selectedUser.role} · {selectedUser.status}</p>
+
+            {/* Header */}
+            {selectedUser.role === UserRole.STRATEGIC_PARTNER ? (
+              <div className="bg-gradient-to-r from-[#1A0545] to-[#2D1B69] p-6 text-white flex justify-between items-center">
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center overflow-hidden border border-white/20">
+                    {selectedUser.logo
+                      ? <img src={selectedUser.logo} alt="" className="w-full h-full object-contain" />
+                      : <ShieldCheck size={24} className="text-white/50" />}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg leading-none">{selectedUser.entityName || selectedUser.fullName}</h3>
+                    <p className="text-white/60 text-xs mt-1">
+                      {selectedUser.entityType === EntityType.NGO_INTL ? 'ONG Internacional'
+                        : selectedUser.entityType === EntityType.ASSOCIATION ? 'Associação'
+                        : selectedUser.entityType === EntityType.COOPERATIVE ? 'Cooperativa'
+                        : selectedUser.entityType === EntityType.COMPANY ? 'Empresa'
+                        : 'Parceiro Estratégico'}
+                      {' · '}
+                      <span className={selectedUser.status === 'inactive' ? 'text-red-400' : 'text-emerald-400'}>
+                        {selectedUser.status === 'inactive' ? 'Inactivo' : 'Activo'}
+                      </span>
+                    </p>
+                  </div>
                 </div>
+                <button onClick={() => setSelectedUser(null)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
               </div>
-              <button onClick={() => setSelectedUser(null)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
-            </div>
-            <div className="p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-3">
-                {[['Email', selectedUser.email], ['Telefone', selectedUser.phone || '—'], ['Província', selectedUser.province || 'N/A'], ['Localidade', selectedUser.localidade || selectedUser.district || 'N/A']].map(([l, v]) => (
-                  <div key={l} className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
-                    <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">{l}</p>
-                    <p className="text-sm font-semibold text-[#1C1C1C] truncate">{v}</p>
+            ) : (
+              <div className="bg-gradient-to-r from-[#1B5E20] to-[#2E7D32] p-6 text-white flex justify-between items-center">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center font-bold text-xl">{selectedUser.fullName[0]}</div>
+                  <div>
+                    <h3 className="font-bold text-lg leading-none">{selectedUser.fullName}</h3>
+                    <p className="text-white/70 text-xs mt-1">{selectedUser.role} · {selectedUser.status}</p>
                   </div>
-                ))}
+                </div>
+                <button onClick={() => setSelectedUser(null)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
               </div>
-              <div className="pt-2">
-                {selectedUser.isApproved ? (
-                  <div className="py-3 bg-emerald-50 text-emerald-700 text-sm font-bold rounded-2xl flex items-center justify-center gap-2 border border-emerald-100">
-                    <CheckCircle size={16} /> Conta Aprovada
+            )}
+
+            {/* Body */}
+            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+              {selectedUser.role === UserRole.STRATEGIC_PARTNER && editPartnerData ? (
+                <>
+                  {/* Logo */}
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">Logótipo</label>
+                    <div className="flex items-center gap-4">
+                      <div className="w-20 h-20 rounded-2xl border-2 border-dashed border-gray-200 flex items-center justify-center bg-gray-50 overflow-hidden shrink-0">
+                        {editPartnerData.logo
+                          ? <img src={editPartnerData.logo} alt="logo" className="w-full h-full object-contain" />
+                          : <Building2 size={28} className="text-gray-300" />}
+                      </div>
+                      <label className="flex-1 cursor-pointer">
+                        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:border-[#2E7D32] hover:bg-green-50/50 transition-all text-sm text-gray-500 font-medium">
+                          <Upload size={16} className="text-gray-400" />
+                          <span>{editPartnerData.logo ? 'Trocar imagem' : 'Carregar logótipo'}</span>
+                        </div>
+                        <input type="file" accept="image/*" className="hidden" onChange={e => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            const reader = new FileReader();
+                            reader.onload = ev => setEditPartnerData(p => p ? { ...p, logo: ev.target?.result as string } : p);
+                            reader.readAsDataURL(file);
+                          }
+                        }} />
+                      </label>
+                    </div>
                   </div>
-                ) : (
-                  <button id="btn-aprovar-registo" onClick={async () => {
-                    const btn = document.getElementById('btn-aprovar-registo') as HTMLButtonElement;
-                    if (btn) { btn.textContent = 'A aprovar...'; btn.disabled = true; }
-                    const { error } = await supabase.rpc('approve_profile', { target_user_id: selectedUser.id });
-                    if (error) { if (btn) { btn.textContent = '✕ Erro — tente novamente'; btn.disabled = false; } return; }
-                    const updated = { ...selectedUser, isApproved: true, status: 'active' as const };
-                    mockDb.saveUser(updated);
-                    setUsers(prev => prev.map(u => u.id === selectedUser.id ? updated : u));
-                    setSelectedUser(updated);
-                  }} className="w-full py-3 bg-[#1B5E20] text-white font-bold rounded-2xl text-sm shadow-[0_4px_12px_rgba(27,94,32,0.3)] hover:bg-[#0D3B12] transition-all flex items-center justify-center gap-2">
-                    <CheckCircle size={16} /> Aprovar Registo
-                  </button>
-                )}
-              </div>
+
+                  {/* Informação básica */}
+                  <div className="space-y-3">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-1.5">Informação Básica</p>
+                    <InputField
+                      label="Nome da Organização"
+                      value={editPartnerData.entityName}
+                      onChange={e => setEditPartnerData(p => p ? { ...p, entityName: e.target.value } : p)}
+                    />
+                    <div>
+                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Tipo de Entidade</label>
+                      <select
+                        className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium bg-white"
+                        value={editPartnerData.entityType}
+                        onChange={e => setEditPartnerData(p => p ? { ...p, entityType: e.target.value } : p)}
+                      >
+                        <option value={EntityType.NGO_INTL}>ONG Internacional</option>
+                        <option value={EntityType.ASSOCIATION}>Associação</option>
+                        <option value={EntityType.COOPERATIVE}>Cooperativa</option>
+                        <option value={EntityType.COMPANY}>Empresa / Companhia</option>
+                        <option value={EntityType.OTHER}>Outro</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <InputField
+                        label="Email Corporativo"
+                        type="email"
+                        value={editPartnerData.email}
+                        onChange={e => setEditPartnerData(p => p ? { ...p, email: e.target.value } : p)}
+                      />
+                      <InputField
+                        label="Contacto Oficial"
+                        value={editPartnerData.phone}
+                        onChange={e => setEditPartnerData(p => p ? { ...p, phone: e.target.value } : p)}
+                      />
+                    </div>
+                    <InputField
+                      label="Website / Página Oficial"
+                      type="url"
+                      value={editPartnerData.website}
+                      onChange={e => setEditPartnerData(p => p ? { ...p, website: e.target.value } : p)}
+                      placeholder="https://..."
+                    />
+                  </div>
+
+                  {/* Localização */}
+                  <div className="space-y-3">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-1.5">Localização</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Província</label>
+                        <select
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium bg-white"
+                          value={editPartnerData.province}
+                          onChange={e => setEditPartnerData(p => p ? { ...p, province: e.target.value, district: '' } : p)}
+                        >
+                          <option value="">Seleccionar...</option>
+                          {Object.keys(MOZ_GEOGRAPHY).map(prov => <option key={prov} value={prov}>{prov}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Distrito</label>
+                        <select
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium bg-white"
+                          value={editPartnerData.district}
+                          onChange={e => setEditPartnerData(p => p ? { ...p, district: e.target.value } : p)}
+                          disabled={!editPartnerData.province}
+                        >
+                          <option value="">Seleccionar...</option>
+                          {(MOZ_GEOGRAPHY[editPartnerData.province] || []).map(d => <option key={d} value={d}>{d}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Documentação */}
+                  <div className="space-y-3">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-1.5">Documentação</p>
+                    <InputField
+                      label="NUIT"
+                      value={editPartnerData.nuit}
+                      onChange={e => setEditPartnerData(p => p ? { ...p, nuit: e.target.value } : p)}
+                      placeholder="Ex: 400000000"
+                    />
+                  </div>
+
+                  {/* Botões */}
+                  <div className="flex gap-3 pt-1">
+                    <button
+                      onClick={handleSavePartner}
+                      className="flex-1 py-3 bg-[#1B5E20] text-white font-bold rounded-2xl text-sm shadow-[0_4px_12px_rgba(27,94,32,0.25)] hover:bg-[#0D3B12] transition-all flex items-center justify-center gap-2"
+                    >
+                      <CheckCircle size={16} /> Guardar Alterações
+                    </button>
+                  </div>
+
+                  {/* Separador */}
+                  <div className="border-t border-gray-100 pt-3 flex gap-3">
+                    <button
+                      onClick={() => {
+                        handleTogglePartnerStatus(selectedUser.id);
+                        setSelectedUser(prev => prev ? { ...prev, status: prev.status === 'inactive' ? 'active' : 'inactive' } as any : null);
+                      }}
+                      className={`flex-1 py-2.5 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all border ${selectedUser.status === 'inactive' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'}`}
+                    >
+                      {selectedUser.status === 'inactive' ? <><CheckCircle size={15} /> Activar</> : <><Ban size={15} /> Desactivar</>}
+                    </button>
+                    {isAdmin && (
+                      <button
+                        onClick={() => { handleDeleteUser(selectedUser.id, selectedUser.entityName || selectedUser.fullName); setSelectedUser(null); }}
+                        className="px-5 py-2.5 bg-red-50 text-red-600 font-bold rounded-xl text-sm border border-red-200 hover:bg-red-100 transition-all flex items-center gap-2"
+                      >
+                        <XCircle size={15} /> Eliminar
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[['Email', selectedUser.email], ['Telefone', selectedUser.phone || '—'], ['Província', selectedUser.province || 'N/A'], ['Localidade', selectedUser.localidade || selectedUser.district || 'N/A']].map(([l, v]) => (
+                      <div key={l} className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                        <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">{l}</p>
+                        <p className="text-sm font-semibold text-[#1C1C1C] truncate">{v}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pt-2">
+                    {selectedUser.isApproved ? (
+                      <div className="py-3 bg-emerald-50 text-emerald-700 text-sm font-bold rounded-2xl flex items-center justify-center gap-2 border border-emerald-100">
+                        <CheckCircle size={16} /> Conta Aprovada
+                      </div>
+                    ) : (
+                      <button id="btn-aprovar-registo" onClick={async () => {
+                        const btn = document.getElementById('btn-aprovar-registo') as HTMLButtonElement;
+                        if (btn) { btn.textContent = 'A aprovar...'; btn.disabled = true; }
+                        const { error } = await supabase.rpc('approve_profile', { target_user_id: selectedUser.id });
+                        if (error) { if (btn) { btn.textContent = '✕ Erro — tente novamente'; btn.disabled = false; } return; }
+                        const updated = { ...selectedUser, isApproved: true, status: 'active' as const };
+                        mockDb.saveUser(updated);
+                        setUsers(prev => prev.map(u => u.id === selectedUser.id ? updated : u));
+                        setSelectedUser(updated);
+                      }} className="w-full py-3 bg-[#1B5E20] text-white font-bold rounded-2xl text-sm shadow-[0_4px_12px_rgba(27,94,32,0.3)] hover:bg-[#0D3B12] transition-all flex items-center justify-center gap-2">
+                        <CheckCircle size={16} /> Aprovar Registo
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -718,7 +1577,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
           <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
             <div className="bg-gradient-to-r from-[#1B5E20] to-[#2E7D32] p-6 text-white flex justify-between items-center">
               <h3 className="font-bold text-lg">{t('admin_manual_reg')}</h3>
-              <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
+              <button onClick={() => { setShowAddModal(false); setSaveError(null); }} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
             </div>
 
             {activeTab === 'products' && (
@@ -728,7 +1587,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                   <div>
                     <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Categoria</label>
                     <select required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-medium bg-white" value={newProduct.categoryId} onChange={e => setNewProduct({ ...newProduct, categoryId: e.target.value })}>
-                      {categories.map((c: any) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+                      {categories.map((c: any) => <option key={c.id} value={c.id}>{c.icon} {t(c.name as any)}</option>)}
                     </select>
                   </div>
                 </div>
@@ -746,7 +1605,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                     <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) { const r = new FileReader(); r.onloadend = () => setNewProduct({ ...newProduct, image: r.result as string }); r.readAsDataURL(f); } }} className="text-xs text-gray-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer" />
                   </div>
                 </div>
-                <button type="submit" className="w-full py-3.5 bg-[#1B5E20] text-white rounded-xl font-bold text-sm shadow-[0_4px_12px_rgba(27,94,32,0.3)] hover:bg-[#0D3B12] transition-all">{t('admin_prod_publish_btn')}</button>
+                {saveError && (
+                  <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 font-medium break-all">
+                    {saveError}
+                  </div>
+                )}
+                <button type="submit" disabled={saving} className="w-full py-3.5 bg-[#1B5E20] text-white rounded-xl font-bold text-sm shadow-[0_4px_12px_rgba(27,94,32,0.3)] hover:bg-[#0D3B12] transition-all disabled:opacity-60 flex items-center justify-center gap-2">
+                  {saving ? (
+                    <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> A guardar...</>
+                  ) : t('admin_prod_publish_btn')}
+                </button>
               </form>
             )}
 
@@ -759,13 +1627,101 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
             )}
 
             {activeTab === 'partners' && (
-              <form onSubmit={handleAddNewEntity} className="p-6 space-y-4">
-                <InputField label="Nome da Organização" required value={newPartner.entityName} onChange={e => setNewPartner({ ...newPartner, entityName: e.target.value })} placeholder="Agência de Cooperação" />
-                <div className="grid grid-cols-2 gap-4">
-                  <InputField label="Email Corporativo" type="email" required value={newPartner.email} onChange={e => setNewPartner({ ...newPartner, email: e.target.value })} />
-                  <InputField label="Contacto Oficial" required value={newPartner.phone} onChange={e => setNewPartner({ ...newPartner, phone: e.target.value })} />
+              <form onSubmit={handleAddNewEntity} className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+
+                {/* Logo upload */}
+                <div>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">Logótipo da Organização</label>
+                  <div className="flex items-center gap-4">
+                    <div className="w-20 h-20 rounded-2xl border-2 border-dashed border-gray-200 flex items-center justify-center bg-gray-50 overflow-hidden shrink-0">
+                      {newPartner.logo
+                        ? <img src={newPartner.logo} alt="logo" className="w-full h-full object-contain" />
+                        : <Building2 size={28} className="text-gray-300" />}
+                    </div>
+                    <label className="flex-1 cursor-pointer">
+                      <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 hover:border-[#2E7D32] hover:bg-green-50/50 transition-all text-sm text-gray-500 font-medium">
+                        <Upload size={16} className="text-gray-400" />
+                        <span>{newPartner.logo ? 'Trocar imagem' : 'Carregar logótipo (PNG, JPG)'}</span>
+                      </div>
+                      <input type="file" accept="image/*" className="hidden" onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onload = ev => setNewPartner(p => ({ ...p, logo: ev.target?.result as string }));
+                          reader.readAsDataURL(file);
+                        }
+                      }} />
+                    </label>
+                  </div>
                 </div>
-                <InputField label="Localização / Sede" required value={newPartner.location} onChange={e => setNewPartner({ ...newPartner, location: e.target.value })} placeholder="Província de Operação" />
+
+                {/* Secção: Informação Básica */}
+                <div className="space-y-3">
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-2">Informação Básica</p>
+                  <InputField label="Nome da Organização / Parceiro" required value={newPartner.entityName} onChange={e => setNewPartner(p => ({ ...p, entityName: e.target.value }))} placeholder="Ex: FAO Moçambique, CARE Internacional" />
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Tipo de Entidade</label>
+                    <select
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium bg-white"
+                      value={newPartner.entityType}
+                      onChange={e => setNewPartner(p => ({ ...p, entityType: e.target.value as EntityType }))}
+                    >
+                      <option value={EntityType.NGO_INTL}>ONG Internacional</option>
+                      <option value={EntityType.ASSOCIATION}>Associação</option>
+                      <option value={EntityType.COOPERATIVE}>Cooperativa</option>
+                      <option value={EntityType.COMPANY}>Empresa / Companhia</option>
+                      <option value={EntityType.OTHER}>Outro</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <InputField label="Email Corporativo" type="email" required value={newPartner.email} onChange={e => setNewPartner(p => ({ ...p, email: e.target.value }))} />
+                    <InputField label="Contacto Oficial" required value={newPartner.phone} onChange={e => setNewPartner(p => ({ ...p, phone: e.target.value }))} placeholder="+258 8x xxx xxxx" />
+                  </div>
+                  <InputField label="Website / Página Oficial" type="url" value={newPartner.website} onChange={e => setNewPartner(p => ({ ...p, website: e.target.value }))} placeholder="https://..." />
+                </div>
+
+                {/* Secção: Localização */}
+                <div className="space-y-3">
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-2">Localização / Sede</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Província</label>
+                      <select
+                        className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium bg-white"
+                        value={newPartner.province}
+                        onChange={e => setNewPartner(p => ({ ...p, province: e.target.value, district: '' }))}
+                      >
+                        <option value="">Seleccionar...</option>
+                        {Object.keys(MOZ_GEOGRAPHY).map(prov => <option key={prov} value={prov}>{prov}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Distrito</label>
+                      <select
+                        className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-sm font-medium bg-white"
+                        value={newPartner.district}
+                        onChange={e => setNewPartner(p => ({ ...p, district: e.target.value }))}
+                        disabled={!newPartner.province}
+                      >
+                        <option value="">Seleccionar...</option>
+                        {(MOZ_GEOGRAPHY[newPartner.province] || []).map(d => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Secção: Documentos */}
+                <div className="space-y-3">
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-2">Documentação</p>
+                  <InputField label="NUIT (Número de Identificação Fiscal)" value={newPartner.nuit} onChange={e => setNewPartner(p => ({ ...p, nuit: e.target.value }))} placeholder="Ex: 400000000" />
+                </div>
+
+                {/* Secção: Missão */}
+                <div className="space-y-3">
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-2">Missão / Descrição</p>
+                  <TextareaField label="Missão e Objectivos" rows={3} value={newPartner.mission} onChange={e => setNewPartner(p => ({ ...p, mission: e.target.value }))} placeholder="Descreva brevemente a missão da organização e como colabora com a AgroSuste..." />
+                </div>
+
                 <button type="submit" className="w-full py-3.5 bg-indigo-600 text-white rounded-xl font-bold text-sm shadow-[0_4px_12px_rgba(79,70,229,0.3)] hover:bg-indigo-700 transition-all">{t('admin_partner_reg_btn')}</button>
               </form>
             )}
@@ -794,6 +1750,57 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                 <button type="submit" className="w-full py-3.5 bg-[#1B5E20] text-white rounded-xl font-bold text-sm shadow-[0_4px_12px_rgba(27,94,32,0.3)] hover:bg-[#0D3B12] transition-all">{t('admin_user_add_btn')}</button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ORDER DETAILS */}
+      {selectedOrder && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[250] flex items-center justify-center p-4" onClick={() => setSelectedOrder(null)}>
+          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+            <div className={`p-6 text-white flex justify-between items-center ${selectedOrder.status === 'entregue' ? 'bg-gradient-to-r from-[#1B5E20] to-[#2E7D32]' : 'bg-gradient-to-r from-amber-600 to-amber-500'}`}>
+              <div>
+                <h3 className="font-bold text-lg">Encomenda {selectedOrder.id}</h3>
+                <p className="text-white/70 text-xs mt-0.5">{new Date(selectedOrder.createdAt).toLocaleString('pt-MZ')}</p>
+              </div>
+              <button onClick={() => setSelectedOrder(null)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
+            </div>
+            <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div className="space-y-2">
+                {(selectedOrder.items || []).map((item: any, i: number) => (
+                  <div key={i} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div className="flex items-center gap-3">
+                      {item.images?.[0] && <img src={item.images[0]} className="w-10 h-10 rounded-lg object-cover" />}
+                      <div>
+                        <p className="font-bold text-sm text-[#1C1C1C]">{item.name}</p>
+                        <p className="text-xs text-gray-400">{item.quantity} × {Number(item.price).toLocaleString()} MZN</p>
+                      </div>
+                    </div>
+                    <p className="font-bold text-sm text-[#1C1C1C]">{(item.quantity * item.price).toLocaleString()} MZN</p>
+                  </div>
+                ))}
+              </div>
+              <div className="bg-gray-50 rounded-2xl p-4 space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Subtotal</span>
+                  <span className="font-bold">{selectedOrder.total.toLocaleString()} MZN</span>
+                </div>
+                {selectedOrder.commission != null && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-500">Comissão plataforma</span>
+                    <span className="font-bold text-purple-600">{Number(selectedOrder.commission).toLocaleString()} MZN</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm font-bold pt-2 border-t border-gray-200">
+                  <span>Total pago</span>
+                  <span className="text-[#1B5E20]">{selectedOrder.total.toLocaleString()} MZN</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase ${selectedOrder.status === 'entregue' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{selectedOrder.status}</span>
+                {selectedOrder.paymentMethod && <span className="text-xs text-gray-400">{selectedOrder.paymentMethod}</span>}
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -834,6 +1841,44 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                 <button onClick={() => setSelectedDelivery(null)} className="flex-1 py-3 bg-[#1B5E20] text-white text-sm font-bold rounded-2xl shadow-[0_4px_12px_rgba(27,94,32,0.3)]">{t('profile_close')}</button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL: EDITAR PRODUTO */}
+      {editingProduct && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[300] flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
+            <div className="bg-gradient-to-r from-[#1565C0] to-[#1976D2] p-6 text-white flex justify-between items-center">
+              <h3 className="font-bold text-lg">Editar Produto</h3>
+              <button onClick={() => setEditingProduct(null)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={20} /></button>
+            </div>
+            <form onSubmit={handleEditProduct} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <InputField label="Nome do Produto" required value={editProd.name} onChange={e => setEditProd({ ...editProd, name: e.target.value })} placeholder="Ex: Batata Reno" />
+                <div>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Categoria</label>
+                  <select required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-medium bg-white" value={editProd.categoryId} onChange={e => setEditProd({ ...editProd, categoryId: e.target.value })}>
+                    {categories.map((c: any) => <option key={c.id} value={c.id}>{c.icon} {t(c.name as any)}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <InputField label="Preço (MZN)" type="number" required value={editProd.price} onChange={e => setEditProd({ ...editProd, price: e.target.value })} />
+                <InputField label="Unidade" required value={editProd.unit} onChange={e => setEditProd({ ...editProd, unit: e.target.value })} placeholder="Kg, Saco" />
+                <InputField label="Stock" type="number" required value={editProd.stock} onChange={e => setEditProd({ ...editProd, stock: e.target.value })} />
+              </div>
+              <InputField label="Descrição" value={editProd.description} onChange={e => setEditProd({ ...editProd, description: e.target.value })} placeholder="Descreva o produto..." />
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Imagem do Produto</label>
+                <div className="flex gap-4 items-center">
+                  <div className="w-16 h-16 bg-gray-50 border-2 border-dashed border-gray-200 rounded-2xl flex items-center justify-center overflow-hidden flex-shrink-0">
+                    {editProd.image ? <img src={editProd.image} className="w-full h-full object-cover" onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }} /> : <Package size={20} className="text-gray-300" />}
+                  </div>
+                  <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) { const r = new FileReader(); r.onloadend = () => setEditProd(prev => ({ ...prev, image: r.result as string })); r.readAsDataURL(f); } }} className="text-xs text-gray-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer" />
+                </div>
+              </div>
+              <button type="submit" className="w-full py-3.5 bg-[#1565C0] text-white rounded-xl font-bold text-sm shadow-[0_4px_12px_rgba(21,101,192,0.3)] hover:bg-[#0D47A1] transition-all">Guardar Alterações</button>
+            </form>
           </div>
         </div>
       )}

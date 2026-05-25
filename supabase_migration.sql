@@ -62,6 +62,39 @@ create trigger on_auth_user_created
 -- =============================================
 -- 3. POLÍTICAS RLS — remover tudo antes de criar
 -- =============================================
+
+-- Limpar políticas de products
+do $$
+declare
+  pol record;
+begin
+  for pol in
+    select policyname from pg_policies where tablename = 'products' and schemaname = 'public'
+  loop
+    execute format('drop policy if exists %I on public.products', pol.policyname);
+  end loop;
+end $$;
+
+-- Activar RLS na tabela products
+alter table public.products enable row level security;
+
+-- Qualquer pessoa pode ler produtos (loja pública)
+create policy "products_public_select" on public.products
+  for select using (true);
+
+-- Utilizadores autenticados podem inserir produtos
+create policy "products_auth_insert" on public.products
+  for insert to authenticated with check (true);
+
+-- Utilizadores autenticados podem actualizar produtos
+create policy "products_auth_update" on public.products
+  for update to authenticated using (true);
+
+-- Utilizadores autenticados podem eliminar produtos
+create policy "products_auth_delete" on public.products
+  for delete to authenticated using (true);
+
+-- Limpar políticas de profiles
 do $$
 declare
   pol record;

@@ -1,7 +1,8 @@
 import { HashRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Menu, X as XIcon } from 'lucide-react';
 import { User, Product, CartItem, UserRole, PaymentAccount } from './types';
-import { CATEGORIES, MOCK_PRODUCTS, MOCK_USERS, WORLD_LANGUAGES } from './constants';
+import { CATEGORIES, WORLD_LANGUAGES } from './constants';
 import Home from './pages/Home';
 import Shop from './pages/Shop';
 import Checkout from './pages/Checkout';
@@ -55,44 +56,20 @@ const AppContent: React.FC = () => {
     } catch { /* ignore */ }
     return null;
   });
-  const [products, setProducts] = useState<Product[]>(() => {
-    const existing = mockDb.getProducts();
-    // Merge MOCK_PRODUCTS: add any product that isn't already in the list by ID
-    const merged = [...existing];
-    MOCK_PRODUCTS.forEach(mp => {
-      if (!merged.find(p => p.id === mp.id)) {
-        merged.push(mp);
-      }
-    });
-    return merged;
-  });
+  const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [partners, setPartners] = useState<User[]>(() => {
-    const local = mockDb.getUsers().filter(u => u.role === UserRole.STRATEGIC_PARTNER);
-    const merged = [...local];
-    MOCK_USERS.filter(u => u.role === UserRole.STRATEGIC_PARTNER).forEach(mp => {
-      if (!merged.find(p => p.email === mp.email)) merged.push(mp);
-    });
-    return merged;
-  });
+  const [partners, setPartners] = useState<User[]>(() =>
+    mockDb.getUsers().filter(u => u.role === UserRole.STRATEGIC_PARTNER)
+  );
+  const [sellers, setSellers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
 
 
 
   useEffect(() => {
     const handleDbChange = () => {
-      const existing = mockDb.getProducts();
-      const mergedProducts = [...existing];
-      MOCK_PRODUCTS.forEach(mp => { if (!mergedProducts.find(p => p.id === mp.id)) mergedProducts.push(mp); });
-      setProducts(mergedProducts);
-
-      const local = mockDb.getUsers().filter(u => u.role === UserRole.STRATEGIC_PARTNER);
-      const mergedPartners = [...local];
-      MOCK_USERS.filter(u => u.role === UserRole.STRATEGIC_PARTNER).forEach(mp => {
-        if (!mergedPartners.find(p => p.email === mp.email)) mergedPartners.push(mp);
-      });
-      setPartners(mergedPartners);
+      setPartners(mockDb.getUsers().filter(u => u.role === UserRole.STRATEGIC_PARTNER));
     };
 
     window.addEventListener('mock-db-changed', handleDbChange);
@@ -117,28 +94,36 @@ const AppContent: React.FC = () => {
     const fetchProducts = async () => {
       try {
         const { data, error } = await supabase.from('products').select('*');
-        if (!error && data && data.length > 0) {
-          setProducts(prev => {
-            const merged = [...prev];
-            data.forEach((sp: any) => {
-              const idx = merged.findIndex(p => p.id === sp.id);
-              const mapped = {
-                id: sp.id, producerId: sp.producer_id, categoryId: sp.category_id,
-                name: sp.name, description: sp.description || '', price: sp.price,
-                unit: sp.unit || 'Unidade', stock: sp.stock ?? 0,
-                images: sp.images || [], isDried: sp.is_dried || false,
-              };
-              if (idx >= 0) merged[idx] = { ...merged[idx], ...mapped };
-              else merged.unshift(mapped);
-            });
-            return merged;
-          });
+        if (!error && data) {
+          const mapped = data.map((sp: any) => ({
+            id: sp.id, producerId: sp.producer_id, categoryId: sp.category_id,
+            name: sp.name, description: sp.description || '', price: sp.price,
+            unit: sp.unit || 'Unidade', stock: sp.stock ?? 0,
+            images: sp.images || [], isDried: sp.is_dried || false,
+          }));
+          setProducts(mapped);
         }
-      } catch { /* products table may not exist — use mockDb fallback */ }
+      } catch { /* products table may not exist */ }
+    };
+
+    const fetchSellers = async () => {
+      try {
+        const { data } = await supabase.from('profiles').select('*');
+        if (data) {
+          setSellers(data.map((p: any) => ({
+            id: p.id, fullName: p.full_name || '', entityName: p.entity_name,
+            logo: p.logo, role: p.role as UserRole, isApproved: p.isapproved,
+            status: p.status || 'active', linkedAccounts: p.linked_accounts || [],
+            email: p.email || '', phone: p.phone || '', commercialPhone: p.commercial_phone || '',
+            country: p.country || 'Moçambique', province: p.province, entityType: p.entity_type,
+          })));
+        }
+      } catch { /* ignore */ }
     };
 
     fetchPartners();
     fetchProducts();
+    fetchSellers();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       const mappedUser = mapUserFromSession(session?.user);
@@ -174,33 +159,15 @@ const AppContent: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    // Persistir produtos novos e actualizados directamente no localStorage sem disparar
-    // 'mock-db-changed' (evita loop: setProducts → saveProduct → handleDbChange → setProducts)
-    const saved: any[] = JSON.parse(localStorage.getItem('agro_suste_products') || '[]');
-    let changed = false;
-
-    products.forEach(p => {
-      const idx = saved.findIndex((s: any) => s.id === p.id);
-      if (idx < 0) {
-        saved.push(p);
-        changed = true;
-      } else if (JSON.stringify(saved[idx]) !== JSON.stringify(p)) {
-        saved[idx] = p;
-        changed = true;
-      }
-    });
-
-    if (changed) {
-      try {
-        localStorage.setItem('agro_suste_products', JSON.stringify(saved));
-      } catch {
-        // Quota excedida: guardar sem imagens base64 (mantém URLs do Supabase Storage)
-        const stripped = saved.map((p: any) => ({
-          ...p,
-          images: (p.images || []).filter((img: string) => !img.startsWith('data:'))
-        }));
-        try { localStorage.setItem('agro_suste_products', JSON.stringify(stripped)); } catch {}
-      }
+    if (products.length === 0) return;
+    try {
+      const stripped = products.map((p: any) => ({
+        ...p,
+        images: (p.images || []).filter((img: string) => !img.startsWith('data:'))
+      }));
+      localStorage.setItem('agro_suste_products', JSON.stringify(stripped));
+    } catch {
+      try { localStorage.setItem('agro_suste_products', '[]'); } catch {}
     }
   }, [products]);
 
@@ -226,23 +193,28 @@ const AppContent: React.FC = () => {
     if (user) setUser({ ...user, linkedAccounts: accounts });
   };
 
-  const RoleBasedHome = () => {
-    const isPublicView = location.search.includes('view=public');
-    if (!user || isPublicView) return <Home addToCart={addToCart} products={products} partners={partners} />;
+  const isPublicView = location.search.includes('view=public');
+  let homeElement: React.ReactElement;
+  if (!user || isPublicView) {
+    homeElement = <Home addToCart={addToCart} products={products} partners={partners} sellers={sellers} />;
+  } else {
     switch (user.role) {
       case UserRole.ADMIN:
       case UserRole.STRATEGIC_PARTNER:
-        return <AdminDashboard products={products} user={user} onAddProduct={(p) => setProducts([p, ...products])} />;
+        homeElement = <AdminDashboard products={products} user={user} onAddProduct={(p) => setProducts([p, ...products])} onUpdateProduct={(p) => setProducts(prev => prev.map(x => x.id === p.id ? p : x))} onDeleteProduct={(id) => setProducts(prev => prev.filter(p => p.id !== id))} />;
+        break;
       case UserRole.EXTENSIONIST:
-        return <ExtensionistDashboard user={user} onLogout={handleLogout} />;
+        homeElement = <ExtensionistDashboard user={user} onLogout={handleLogout} />;
+        break;
       case UserRole.SELLER:
       case UserRole.TRANSPORTER:
       case UserRole.BUYER:
-        return <Profile user={user} products={products} onAddProduct={(p) => setProducts([p, ...products])} onUpdateProduct={(p) => setProducts(prev => prev.map(x => x.id === p.id ? p : x))} onUpdateAccounts={updateLinkedAccounts} />;
+        homeElement = <Profile user={user} products={products} onAddProduct={(p) => setProducts([p, ...products])} onUpdateProduct={(p) => setProducts(prev => prev.map(x => x.id === p.id ? p : x))} onDeleteProduct={(id) => setProducts(prev => prev.filter(p => p.id !== id))} onUpdateAccounts={updateLinkedAccounts} />;
+        break;
       default:
-        return <Home addToCart={addToCart} products={products} partners={partners} />;
+        homeElement = <Home addToCart={addToCart} products={products} partners={partners} sellers={sellers} />;
     }
-  };
+  }
 
   const isAdminView = user && [UserRole.ADMIN, UserRole.STRATEGIC_PARTNER].includes(user.role) && location.pathname === '/' && !location.search.includes('view=public');
   const isAuthView = ['/auth', '/reset-password'].includes(location.pathname);
@@ -251,10 +223,34 @@ const AppContent: React.FC = () => {
 
   const navDark = isAuthView;
 
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => { setMobileNavOpen(false); }, [location.pathname]);
+
+  // ── Headroom: esconde ao scrollar para baixo, aparece ao scrollar para cima ──
+  const [navVisible, setNavVisible] = useState(true);
+  const [navScrolled, setNavScrolled] = useState(false);
+  const lastScrollY = useRef(0);
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      setNavScrolled(y > 10);
+      if (y < 10) {
+        setNavVisible(true);
+      } else if (y > lastScrollY.current + 8) {
+        setNavVisible(false);
+      } else if (y < lastScrollY.current - 8) {
+        setNavVisible(true);
+      }
+      lastScrollY.current = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   return (
     <div className={`min-h-screen flex flex-col ${isAuthView ? 'bg-[#162b1a]' : 'bg-[#FAF9F6]'} selection:bg-green-100 italic-text-fix`}>
       {!isAdminView && (
-        <nav className={`text-[#263238] sticky top-0 z-[100] border-b transition-all duration-500 ${navDark ? 'nav-glass' : 'bg-white border-[#E0E0E0]'}`}>
+        <nav className={`text-[#263238] fixed top-0 left-0 right-0 z-[100] border-b transition-all duration-300 ${navVisible ? 'translate-y-0' : '-translate-y-full'} ${navDark ? 'nav-glass' : navScrolled ? 'bg-white/96 backdrop-blur-xl shadow-[0_1px_0_rgba(0,0,0,0.05),0_4px_24px_rgba(0,0,0,0.06)] border-[#E8E8E8]' : 'bg-white border-[#E0E0E0]'}`}>
           <div className="mx-auto px-[20px] md:px-[80px] h-[72px] flex justify-between items-center w-full">
             <Link to="/" className="flex items-center gap-2 group">
               <Logo className="w-8 h-8 group-hover:rotate-[15deg] transition-transform duration-500" color={navDark ? "#A5D6A7" : "#2E7D32"} />
@@ -266,8 +262,9 @@ const AppContent: React.FC = () => {
               <Link to="/shop" className="nav-link text-[16px] font-inter text-[#263238] hover:text-[#2E7D32] transition-colors hover:border-b-2 hover:border-[#2E7D32] border-b-2 border-transparent pb-1">{t('nav_shop')}</Link>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="hidden md:flex items-center gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100 mr-2 nav-lang-switch">
+            <div className="flex items-center gap-2 md:gap-4">
+              {/* Language switch — desktop only */}
+              <div className="hidden md:flex items-center gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100 nav-lang-switch">
                 {[{ code: 'pt', label: 'PT' }, { code: 'en', label: 'IN' }].map(l => (
                   <button key={l.code} onClick={() => setLanguage(l.code)} className={`px-2 py-1 rounded text-[10px] font-medium transition-all ${language === l.code ? 'bg-white text-[#2E7D32] shadow-sm font-bold lang-active' : 'text-gray-400 hover:text-[#2E7D32]'}`}>
                     {l.label}
@@ -275,21 +272,15 @@ const AppContent: React.FC = () => {
                 ))}
               </div>
 
-              <div className="flex md:hidden items-center gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100 nav-lang-switch">
-                {[{ code: 'pt', label: 'PT' }, { code: 'en', label: 'IN' }].map(l => (
-                  <button key={l.code} onClick={() => setLanguage(l.code)} className={`px-2 py-1 rounded text-[10px] font-bold transition-all ${language === l.code ? 'bg-white text-[#2E7D32] shadow-sm lang-active' : 'text-gray-400'}`}>
-                    {l.label}
-                  </button>
-                ))}
-              </div>
-
+              {/* Cart */}
               <Link to="/checkout" className="text-xl relative transition-all mr-2">
                 🛒
                 {cart.length > 0 && <span className="absolute -top-2 -right-2 bg-[#2E7D32] text-white text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-white">{cart.length}</span>}
               </Link>
 
+              {/* Desktop: user + logout */}
               {user ? (
-                <div className="flex items-center gap-3">
+                <div className="hidden md:flex items-center gap-3">
                   <Link to="/profile" className="flex items-center gap-3 bg-[#FCFCFC] pl-3 pr-2 py-1.5 rounded-[12px] border border-[#E0E0E0] hover:border-[#2E7D32]/30 hover:shadow-sm transition-all group">
                     <div className="hidden sm:flex flex-col items-end">
                       <span className="text-[13px] font-bold font-inter leading-none text-[#1C1C1C] mb-1 group-hover:text-[#2E7D32]">{user.fullName.split(' ')[0]}</span>
@@ -315,30 +306,96 @@ const AppContent: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center gap-3">
-                  <Link to="/auth" className="entry-point">
-                    {t('nav_login')}
-                  </Link>
-                  <Link to="/auth?mode=register" className="signup-trigger hidden sm:block">
+                <div className="hidden md:flex items-center gap-3">
+                  <Link to="/auth" className="entry-point">{t('nav_login')}</Link>
+                  <button onClick={() => window.dispatchEvent(new CustomEvent('open-ai-chat'))} className="signup-trigger">
                     {t('nav_consultant')}
-                  </Link>
+                  </button>
                 </div>
               )}
+
+              {/* Mobile: avatar pill (if logged in) */}
+              {user && (
+                <Link to="/profile" className="md:hidden w-9 h-9 bg-gradient-to-br from-[#2E7D32] to-[#1B5E20] text-white rounded-[9px] flex items-center justify-center font-bold text-sm shadow-md border-2 border-white">
+                  {user.fullName[0]}
+                </Link>
+              )}
+
+              {/* Mobile login button — always visible when not logged in */}
+              {!user && (
+                <Link
+                  to="/auth"
+                  className="md:hidden text-[12px] font-bold px-3 py-1.5 rounded-lg bg-[#1B5E20] text-white whitespace-nowrap"
+                >
+                  {t('nav_login')}
+                </Link>
+              )}
+
+              {/* Hamburger — mobile only */}
+              <button
+                onClick={() => setMobileNavOpen(o => !o)}
+                className="md:hidden p-2 rounded-xl hover:bg-gray-50 transition-colors text-[#263238]"
+                aria-label="Menu"
+              >
+                {mobileNavOpen ? <XIcon size={22} /> : <Menu size={22} />}
+              </button>
             </div>
           </div>
         </nav>
       )}
 
+      {/* Mobile nav drawer */}
+      {mobileNavOpen && !isAdminView && (
+        <>
+          <div className="md:hidden fixed inset-0 top-[72px] bg-black/30 z-[98]" onClick={() => setMobileNavOpen(false)} />
+          <div className="md:hidden fixed top-[72px] left-0 right-0 z-[99] bg-white shadow-xl border-b border-gray-100 animate-in slide-in-from-top-2 duration-200">
+            <div className="px-4 py-3 space-y-1">
+              {/* Language switch */}
+              <div className="flex items-center gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100 w-fit mb-3">
+                {[{ code: 'pt', label: 'PT' }, { code: 'en', label: 'IN' }].map(l => (
+                  <button key={l.code} onClick={() => setLanguage(l.code)} className={`px-3 py-1.5 rounded text-[11px] font-bold transition-all ${language === l.code ? 'bg-white text-[#2E7D32] shadow-sm' : 'text-gray-400'}`}>
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+              <Link to="/" onClick={() => setMobileNavOpen(false)} className="flex items-center px-4 py-3.5 rounded-xl hover:bg-gray-50 text-[#263238] font-semibold text-[15px] transition-colors">
+                {t('nav_home')}
+              </Link>
+              <Link to="/shop" onClick={() => setMobileNavOpen(false)} className="flex items-center px-4 py-3.5 rounded-xl hover:bg-gray-50 text-[#263238] font-semibold text-[15px] transition-colors">
+                {t('nav_shop')}
+              </Link>
+              {user ? (
+                <>
+                  <Link to="/profile" onClick={() => setMobileNavOpen(false)} className="flex items-center px-4 py-3.5 rounded-xl hover:bg-gray-50 text-[#263238] font-semibold text-[15px] transition-colors">
+                    {t('nav_profile')}
+                  </Link>
+                  <button onClick={() => { handleLogout(); setMobileNavOpen(false); }} className="w-full text-left flex items-center px-4 py-3.5 rounded-xl text-red-500 hover:bg-red-50 font-semibold text-[15px] transition-colors">
+                    {t('nav_logout')}
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => { window.dispatchEvent(new CustomEvent('open-ai-chat')); setMobileNavOpen(false); }} className="w-full flex items-center justify-center px-4 py-3 rounded-xl border border-[#2E7D32] text-[#2E7D32] font-semibold text-[14px]">
+                  {t('nav_consultant')}
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Spacer para compensar a nav fixed (72px) — nunca aparece na vista de admin */}
+      {!isAdminView && <div className="h-[72px] shrink-0" />}
+
       <main className={isAdminView ? "flex-grow bg-[#F5F5F0]" : isAuthView ? "flex-grow" : (isHomeView || isShopView) ? "flex-grow" : "flex-grow container mx-auto px-4 md:px-6 py-6 md:py-10"}>
 
           <Routes>
-            <Route path="/" element={<RoleBasedHome />} />
-            <Route path="/shop" element={<Shop addToCart={addToCart} products={products} />} />
+            <Route path="/" element={homeElement} />
+            <Route path="/shop" element={<Shop addToCart={addToCart} products={products} sellers={sellers} />} />
             <Route path="/product/:id" element={<ProductDetail addToCart={addToCart} products={products} />} />
             <Route path="/auth" element={user ? <Navigate to="/" /> : <Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/checkout" element={<Checkout cart={cart} user={user} removeFromCart={(id) => setCart(c => c.filter(x => x.id !== id))} clearCart={() => setCart([])} onComplete={() => setCart([])} />} />
-            <Route path="/profile" element={user ? <Profile user={user} products={products} onAddProduct={(p) => setProducts([p, ...products])} onUpdateProduct={(p) => setProducts(prev => prev.map(x => x.id === p.id ? p : x))} onUpdateAccounts={updateLinkedAccounts} /> : <Navigate to="/auth" />} />
+            <Route path="/profile" element={user ? <Profile user={user} products={products} onAddProduct={(p) => setProducts([p, ...products])} onUpdateProduct={(p) => setProducts(prev => prev.map(x => x.id === p.id ? p : x))} onDeleteProduct={(id) => setProducts(prev => prev.filter(p => p.id !== id))} onUpdateAccounts={updateLinkedAccounts} /> : <Navigate to="/auth" />} />
             <Route path="/relatorios-publicos" element={<PublicReport />} />
           </Routes>
 

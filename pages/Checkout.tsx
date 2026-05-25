@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { User, CartItem, PaymentMethod, Order, OrderStatus, DeliveryStatus, DeliveryRequest, UserRole } from '../types';
-import { PLATFORM_COMMISSION_RATE, MOCK_USERS } from '../constants';
+import { PLATFORM_COMMISSION_RATE } from '../constants';
 import { Link } from 'react-router-dom';
 import { PaysGatorService } from '../lib/paysgator';
 import { useLanguage } from '../LanguageContext';
@@ -171,7 +171,7 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
 
     if (needsDelivery) {
       const producerId = cart[0].producerId;
-      const producer = mockDb.getUsers().find(u => u.id === producerId) || MOCK_USERS.find(u => u.id === producerId);
+      const producer = mockDb.getUsers().find(u => u.id === producerId);
       const deliveryRequest: DeliveryRequest = {
         id: `DEL-${Date.now()}`,
         order_id: orderId,
