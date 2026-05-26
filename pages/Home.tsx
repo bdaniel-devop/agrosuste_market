@@ -4,7 +4,7 @@ import React from 'react';
 import { CATEGORIES } from '../constants';
 import { Product, User, UserRole } from '../types';
 import { useLanguage } from '../LanguageContext';
-import { ArrowRight, ShieldCheck, Banknote, Globe, ShoppingCart, ChevronLeft, ChevronRight, MapPin, Package, Store, Leaf } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Banknote, Globe, ShoppingCart, ChevronLeft, ChevronRight, MapPin, Package, Store, Leaf, Search, Plus } from 'lucide-react';
 
 const CERT_LABELS: Record<string, string> = {
   '1': 'Secagem Natural', '2': 'Rastreável', '3': 'Orgânico',
@@ -90,6 +90,11 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
   const totalPartnerPages = Math.ceil(partners.length / PARTNERS_PER_PAGE);
   const visiblePartners = partners.slice(partnerPage * PARTNERS_PER_PAGE, (partnerPage + 1) * PARTNERS_PER_PAGE);
 
+  const CARDS_PER_PAGE = 4;
+  const [prodPage, setProdPage] = React.useState(0);
+  const [ongPage, setOngPage] = React.useState(0);
+  const [sellerPage, setSellerPage] = React.useState(0);
+
   const productGroups = React.useMemo((): ProducerGroup[] => {
     if (products.length === 0) return [];
     const map = new Map<string, ProducerGroup>();
@@ -125,6 +130,18 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
       return b.products.length - a.products.length;
     });
   }, [products, sellers]);
+
+  const ongGroups = productGroups.filter(g => g.entityType === 'ong_internacional');
+  const sellerGroups = productGroups.filter(g => g.entityType === 'empresa');
+  const producerGroups = productGroups.filter(g => !ongGroups.includes(g) && !sellerGroups.includes(g));
+
+  const flatProducerProducts = producerGroups.flatMap(g => g.products);
+  const flatOngProducts = ongGroups.flatMap(g => g.products);
+  const flatSellerProducts = sellerGroups.flatMap(g => g.products);
+
+  const visibleProd = flatProducerProducts.slice(prodPage * CARDS_PER_PAGE, (prodPage + 1) * CARDS_PER_PAGE);
+  const visibleOng  = flatOngProducts.slice(ongPage * 2, (ongPage + 1) * 2);
+  const visibleSell = flatSellerProducts.slice(sellerPage * 3, (sellerPage + 1) * 3);
 
   const totalProducers = productGroups.filter(g => !g.isAdmin).length;
 
@@ -219,253 +236,309 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
         </div>
       </section>
 
-      {/* ─── MARKETPLACE AGRUPADO POR PRODUTOR ────────────────────────── */}
+      {/* ─── MARKETPLACE SECTIONS ────────────────────────────────────── */}
       <section className="px-6 md:px-20 xl:px-32 pb-28">
         <div className="max-w-7xl mx-auto">
 
-          {/* Section header */}
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4 mb-14">
-            <div>
-              <p className="text-[#2E7D32] text-[11px] font-bold uppercase tracking-[0.2em] mb-3">
-                Marketplace
-                {totalProducers > 0 && (
-                  <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8F5E9] text-[#2E7D32] text-[9px] font-black tracking-widest">
-                    {totalProducers} {totalProducers === 1 ? 'Produtor' : 'Produtores'}
-                  </span>
-                )}
-              </p>
-              <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(24px, 2.8vw, 38px)', lineHeight: 1.18 }}>
-                Compre directamente
-                <br />
-                <span style={{ color: '#2E7D32' }}>dos produtores</span>
-              </h2>
+          {/* ── Search + Filter pills ── */}
+          <div className="mb-14">
+            <div className="relative max-w-2xl mb-6">
+              <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#AAAAAA] pointer-events-none" />
+              <input
+                readOnly
+                onClick={() => { window.location.hash = '/shop'; }}
+                placeholder="Pesquisar produtos, fazendas ou cooperativas..."
+                className="w-full bg-white border border-[#E8E8E8] rounded-2xl pl-10 pr-4 py-4 text-[14px] text-[#1C1C1C] outline-none cursor-pointer shadow-sm hover:border-[#2E7D32] transition-colors"
+              />
             </div>
-            <Link
-              to="/shop"
-              className="self-start sm:self-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#2E7D32]/30 text-[#2E7D32] font-bold text-[13px] hover:bg-[#E8F5E9] hover:border-[#2E7D32]/60 transition-all duration-200"
-            >
-              Ver todo o mercado <ArrowRight size={15} />
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              {['Todos', 'Produtor', 'Vendedor', 'Logística', 'Organização', 'ONG'].map((pill, i) => (
+                <Link
+                  key={pill}
+                  to={i === 0 ? '/shop' : `/shop?role=${pill.toLowerCase()}`}
+                  className="px-5 py-2 rounded-full text-[12px] font-bold transition-all duration-200"
+                  style={i === 0
+                    ? { background: '#1C1C1C', color: 'white' }
+                    : { background: 'white', color: '#555', border: '1px solid #E0E0E0' }
+                  }
+                >
+                  {pill}
+                </Link>
+              ))}
+            </div>
           </div>
 
           {/* ── Empty state ── */}
-          {productGroups.length === 0 && (
+          {products.length === 0 && (
             <div className="flex flex-col items-center justify-center py-24 gap-5">
               <div className="w-16 h-16 rounded-2xl bg-[#F3F8F3] border border-[#E0EEE0] flex items-center justify-center">
                 <Store size={28} className="text-[#A5D6A7]" />
               </div>
-              <div className="text-center">
-                <p className="font-poppins font-semibold text-[#4A4A4A] text-[15px] mb-1">Nenhum produto disponível ainda</p>
-                <p className="text-[#A0A0A0] text-[13px]">Os produtores estão a preparar as suas colheitas.</p>
-              </div>
+              <p className="font-poppins font-semibold text-[#4A4A4A] text-[15px]">Os produtores estão a preparar as suas colheitas.</p>
             </div>
           )}
 
-          {/* ── Producer groups ── */}
-          <div className="flex flex-col gap-10">
-            {productGroups.map(group => {
-              const entityMeta = group.entityType ? ENTITY_META[group.entityType] : null;
-              const initials = group.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
-
-              return (
-                <div key={group.key} className="group/section">
-
-                  {/* Producer header */}
-                  {group.isAdmin ? (
-                    /* ─── AgroSuste header ─── */
-                    <div
-                      className="relative overflow-hidden rounded-2xl p-5 md:p-6 mb-5 flex flex-col sm:flex-row sm:items-center gap-4"
-                      style={{ background: 'linear-gradient(135deg, #1B5E20 0%, #2E7D32 55%, #33691E 100%)', boxShadow: '0 8px 32px rgba(27,94,32,0.28)' }}
-                    >
-                      {/* Dot texture */}
-                      <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.12) 1px, transparent 1px)', backgroundSize: '22px 22px', opacity: 0.25 }} />
-                      {/* Glow */}
-                      <div className="absolute top-[-40px] right-[5%] w-[240px] h-[240px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(110,217,115,0.20) 0%, transparent 70%)' }} />
-
-                      <div className="relative flex items-center gap-4 flex-1 min-w-0">
-                        <div className="flex-shrink-0 w-14 h-14 rounded-2xl bg-white/15 border border-white/30 backdrop-blur-sm flex items-center justify-center shadow-lg">
-                          <Leaf size={26} className="text-white" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 mb-1 flex-wrap">
-                            <h3 className="font-poppins font-bold text-white text-[17px] leading-tight">{group.name}</h3>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/18 border border-white/28 text-[9px] font-black text-white uppercase tracking-wider backdrop-blur-sm">
-                              ✓ Plataforma Oficial
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <span className="flex items-center gap-1 text-[#A5D6A7] text-[11px] font-semibold">
-                              <Package size={11} />
-                              {group.products.length} {group.products.length === 1 ? 'produto' : 'produtos'} disponíveis
-                            </span>
-                            <span className="text-white/30 text-[10px]">·</span>
-                            <span className="flex items-center gap-1 text-white/55 text-[11px]">
-                              <MapPin size={11} />
-                              Moçambique
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <Link
-                        to="/shop"
-                        className="relative self-start sm:self-auto flex-shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 border border-white/28 text-white text-[12px] font-bold backdrop-blur-sm hover:bg-white/25 hover:border-white/45 transition-all duration-200"
-                      >
-                        Ver todos <ArrowRight size={13} />
-                      </Link>
-                    </div>
-                  ) : (
-                    /* ─── Seller header ─── */
-                    <div className="bg-white rounded-2xl border border-[#EBEBEB] p-5 md:p-6 mb-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-[0_6px_24px_rgba(0,0,0,0.07)] hover:border-[#2E7D32]/20 transition-all duration-300" style={{ borderLeft: '4px solid #2E7D32' }}>
-
-                      {/* Avatar / Logo */}
-                      <div className="flex-shrink-0 w-14 h-14 rounded-2xl overflow-hidden bg-[#F3F8F3] border border-[#E0EEE0] flex items-center justify-center shadow-sm">
-                        {group.logo ? (
-                          <img src={group.logo} alt={group.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="font-poppins font-black text-[18px] text-[#2E7D32]">{initials}</span>
-                        )}
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                          <h3 className="font-poppins font-bold text-[#1C1C1C] text-[16px] leading-tight">{group.name}</h3>
-                          {entityMeta && (
-                            <span
-                              className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider"
-                              style={{ background: entityMeta.bg, color: entityMeta.color }}
-                            >
-                              {entityMeta.label}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <span className="flex items-center gap-1 text-[#2E7D32] text-[11px] font-semibold">
-                            <Package size={11} />
-                            {group.products.length} {group.products.length === 1 ? 'produto' : 'produtos'}
-                          </span>
-                          {group.province && (
-                            <>
-                              <span className="text-[#D0D0D0] text-[10px]">·</span>
-                              <span className="flex items-center gap-1 text-[#888] text-[11px]">
-                                <MapPin size={11} />
-                                {group.province}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      <Link
-                        to="/shop"
-                        className="self-start sm:self-auto flex-shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#2E7D32]/25 text-[#2E7D32] text-[12px] font-bold hover:bg-[#E8F5E9] hover:border-[#2E7D32]/50 transition-all duration-200"
-                      >
-                        Ver todos <ArrowRight size={13} />
-                      </Link>
-                    </div>
-                  )}
-
-                  {/* Products horizontal scroll */}
-                  <div
-                    className="flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory"
-                    style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' } as React.CSSProperties}
-                  >
-                    {group.products.map(product => {
-                      const trans = translatedProducts[product.id] || { name: product.name, desc: product.description };
-                      return (
-                        <div
-                          key={product.id}
-                          className="flex-shrink-0 snap-start bg-white rounded-2xl border border-[#EBEBEB] overflow-hidden hover:shadow-[0_8px_28px_rgba(0,0,0,0.09)] hover:-translate-y-1 transition-all duration-300 flex flex-col"
-                          style={{ width: '210px' }}
-                        >
-                          <Link to={`/product/${product.id}`} className="block relative overflow-hidden bg-[#F5F5F0]" style={{ height: '160px' }}>
-                            <img
-                              src={product.images[0]}
-                              alt={trans.name}
-                              className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
-                              onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }}
-                            />
-                            <div className="absolute top-2.5 left-2.5">
-                              <span className="text-[9px] font-bold px-2 py-1 rounded-full bg-white/92 backdrop-blur-sm text-[#2E7D32] shadow-sm border border-[#E8F5E9]">
-                                {CERT_LABELS[product.categoryId] || 'Verificado'}
-                              </span>
-                            </div>
-                            {product.stock <= 0 && (
-                              <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                                <span className="bg-red-600 text-white text-[9px] font-bold px-2.5 py-1 rounded-full">{t('stock_none')}</span>
-                              </div>
-                            )}
-                          </Link>
-                          <div className="p-3.5 flex flex-col flex-grow">
-                            <Link to={`/product/${product.id}`} className="block mb-auto">
-                              <h4 className="font-poppins font-bold text-[#1C1C1C] text-[13px] leading-snug mb-1 hover:text-[#2E7D32] transition-colors line-clamp-2">{trans.name}</h4>
-                              <p className="text-[#B0B0B0] text-[9px] font-semibold uppercase tracking-widest mb-2">{product.unit}</p>
-                              {/* Seller identity */}
-                              <div className="pt-2.5 border-t border-[#F0F0F0]">
-                                <div className="flex items-start gap-2">
-                                  <div className="w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm"
-                                    style={group.isAdmin
-                                      ? { background: 'linear-gradient(135deg,#1B5E20,#2E7D32)', border: '1.5px solid #1B5E20' }
-                                      : { background: '#F0FAF0', border: '1.5px solid #CCE8CC' }}>
-                                    {group.logo
-                                      ? <img src={group.logo} alt="" className="w-full h-full object-cover" />
-                                      : group.isAdmin
-                                        ? <Leaf size={14} className="text-white" />
-                                        : <span className="font-black text-[11px] text-[#2E7D32]">{initials.slice(0, 2)}</span>
-                                    }
-                                  </div>
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-[10px] font-bold text-[#1A1A1A] truncate leading-tight">
-                                      {group.isAdmin ? 'AgroSuste Market' : group.name}
-                                    </p>
-                                    <div className="flex flex-wrap gap-1 mt-1">
-                                      {group.isAdmin ? (
-                                        <span className="text-[8px] font-black px-1.5 py-0.5 rounded-full bg-[#E8F5E9] text-[#1B5E20] leading-none">✓ Oficial</span>
-                                      ) : (
-                                        <>
-                                          {entityMeta && (
-                                            <span className="text-[8px] font-black px-1.5 py-0.5 rounded-full leading-none" style={{ background: entityMeta.bg, color: entityMeta.color }}>
-                                              {entityMeta.label.split(' ')[0]}
-                                            </span>
-                                          )}
-                                          {ROLE_META[group.role] && (
-                                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full leading-none" style={{ background: ROLE_META[group.role].bg, color: ROLE_META[group.role].color }}>
-                                              {ROLE_META[group.role].label}
-                                            </span>
-                                          )}
-                                        </>
-                                      )}
-                                    </div>
-                                    {!group.isAdmin && group.fullName && group.fullName !== group.name && (
-                                      <p className="text-[8px] text-[#999] mt-1 truncate">por {group.fullName}</p>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            </Link>
-                            <div className="flex items-center justify-between mt-3">
-                              <Link to={`/product/${product.id}`} className="font-poppins font-bold text-[#2E7D32] text-[15px]">
-                                {product.price.toLocaleString()}
-                                <span className="text-[9px] font-semibold text-[#A0A0A0] ml-0.5">MZN</span>
-                              </Link>
-                              <button
-                                onClick={e => { e.preventDefault(); e.stopPropagation(); addToCart(product); }}
-                                disabled={product.stock <= 0}
-                                className="w-8 h-8 bg-[#E8F5E9] hover:bg-[#2E7D32] text-[#2E7D32] hover:text-white rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
-                                title="Adicionar ao carrinho"
-                              >
-                                <ShoppingCart size={13} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+          {/* ──────────────────────────────────────────────────────────── */}
+          {/* SECTION 1 — Produtores de Pequena Escala                    */}
+          {/* ──────────────────────────────────────────────────────────── */}
+          {flatProducerProducts.length > 0 && (() => {
+            const totalPages = Math.ceil(flatProducerProducts.length / CARDS_PER_PAGE);
+            return (
+              <div className="mb-20">
+                {/* Header */}
+                <div className="flex items-end justify-between mb-8">
+                  <div>
+                    <p className="text-[#2E7D32] text-[11px] font-bold uppercase tracking-[0.22em] mb-2">Marketplace</p>
+                    <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(22px, 2.4vw, 34px)' }}>
+                      Produtores de Pequena Escala
+                    </h2>
+                    <p className="text-[#888] text-[13px] mt-1">Colheita directa, focada em agricultura regenerativa.</p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0 ml-4">
+                    <button onClick={() => setProdPage(p => Math.max(0, p - 1))} disabled={prodPage === 0}
+                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#2E7D32] hover:text-[#2E7D32] transition-all disabled:opacity-30">
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button onClick={() => setProdPage(p => Math.min(totalPages - 1, p + 1))} disabled={prodPage >= totalPages - 1}
+                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#2E7D32] hover:text-[#2E7D32] transition-all disabled:opacity-30">
+                      <ChevronRight size={16} />
+                    </button>
+                    <Link to="/shop" className="ml-1 text-[#2E7D32] font-bold text-[13px] hover:underline flex items-center gap-1">
+                      Ver todos os produtos <ArrowRight size={13} />
+                    </Link>
                   </div>
                 </div>
-              );
-            })}
+
+                {/* Cards grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
+                  {visibleProd.map(product => {
+                    const trans = translatedProducts[product.id] || { name: product.name, desc: product.description };
+                    const group = producerGroups.find(g => g.products.some(p => p.id === product.id));
+                    return (
+                      <div key={product.id} className="group/card bg-white rounded-2xl overflow-hidden border border-[#EBEBEB] hover:shadow-[0_12px_36px_rgba(0,0,0,0.10)] hover:-translate-y-1 transition-all duration-300 flex flex-col">
+                        <Link to={`/product/${product.id}`} className="block relative overflow-hidden bg-[#F5F5F0]" style={{ height: '180px' }}>
+                          <img src={product.images[0]} alt={trans.name}
+                            className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-500"
+                            onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }} />
+                          <div className="absolute top-2.5 left-2.5">
+                            <span className="text-[9px] font-black px-2.5 py-1 rounded-full bg-white/92 backdrop-blur-sm text-[#2E7D32] border border-[#E8F5E9] uppercase tracking-wide">
+                              {CERT_LABELS[product.categoryId] || 'Verificado'}
+                            </span>
+                          </div>
+                          {product.stock <= 0 && (
+                            <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                              <span className="bg-red-600 text-white text-[9px] font-bold px-2.5 py-1 rounded-full">Esgotado</span>
+                            </div>
+                          )}
+                        </Link>
+                        <div className="p-4 flex flex-col flex-grow">
+                          <p className="text-[#2E7D32] text-[9px] font-black uppercase tracking-[0.16em] mb-1">
+                            {translatedCategories[product.categoryId] || 'Produto'}
+                          </p>
+                          <Link to={`/product/${product.id}`}>
+                            <h4 className="font-poppins font-bold text-[#1C1C1C] text-[13px] leading-snug mb-0.5 group-hover/card:text-[#2E7D32] transition-colors line-clamp-2">{trans.name}</h4>
+                          </Link>
+                          <p className="text-[#AAAAAA] text-[10px] mb-3">
+                            {group ? group.name : 'AgroSuste Market'}{group?.province ? ` · ${group.province}` : ''}
+                          </p>
+                          <div className="flex items-center justify-between mt-auto">
+                            <span className="font-poppins font-bold text-[#1C1C1C] text-[15px]">
+                              {product.price.toLocaleString()} <span className="text-[10px] font-medium text-[#AAAAAA]">MZN</span>
+                            </span>
+                            <button onClick={e => { e.preventDefault(); addToCart(product); }} disabled={product.stock <= 0}
+                              className="w-8 h-8 rounded-full bg-[#E8F5E9] hover:bg-[#2E7D32] text-[#2E7D32] hover:text-white flex items-center justify-center transition-all disabled:opacity-30">
+                              <ShoppingCart size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Dots */}
+                {totalPages > 1 && (
+                  <div className="flex justify-center gap-2 mt-8">
+                    {Array.from({ length: totalPages }).map((_, i) => (
+                      <button key={i} onClick={() => setProdPage(i)}
+                        className="rounded-full transition-all duration-300"
+                        style={{ width: prodPage === i ? '28px' : '8px', height: '8px', background: prodPage === i ? '#2E7D32' : '#D0D0D0' }} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ──────────────────────────────────────────────────────────── */}
+          {/* LOGISTICS BANNER                                             */}
+          {/* ──────────────────────────────────────────────────────────── */}
+          <div className="mb-20 rounded-3xl overflow-hidden" style={{ background: 'linear-gradient(135deg, #1B5E20 0%, #2E7D32 55%, #33691E 100%)', minHeight: '200px' }}>
+            <div className="flex flex-col md:flex-row">
+              <div className="p-8 md:p-12 flex-1 flex flex-col justify-center">
+                <p className="text-[#A5D6A7] text-[10px] font-black uppercase tracking-[0.22em] mb-3">Serviços de Logística</p>
+                <h3 className="font-poppins font-bold text-white mb-3" style={{ fontSize: 'clamp(20px, 2.4vw, 32px)', lineHeight: 1.2 }}>
+                  AgroTrans: Entregas<br />Carbono Zero
+                </h3>
+                <p className="text-white/60 text-[14px] leading-relaxed mb-6 max-w-sm">
+                  Soluções de transporte refrigerado com frota eléctrica para garantir a frescura dos seus produtos do campo até à mesa, sem impactar o planeta.
+                </p>
+                <div className="flex gap-6 mb-7">
+                  {[['100% Eléctrico', '⚡'], ['Climatizado', '❄️']].map(([label, icon]) => (
+                    <div key={label} className="flex items-center gap-2">
+                      <span className="text-[16px]">{icon}</span>
+                      <span className="text-white/80 text-[12px] font-semibold">{label}</span>
+                    </div>
+                  ))}
+                </div>
+                <Link to="/auth?role=transportador"
+                  className="self-start inline-flex items-center gap-2 px-5 py-3 rounded-xl text-[13px] font-bold text-[#1B5E20] hover:scale-105 transition-transform"
+                  style={{ background: 'white' }}>
+                  Agendar Coleta <ArrowRight size={14} />
+                </Link>
+              </div>
+              <div className="hidden md:block flex-1 relative overflow-hidden" style={{ minHeight: '220px' }}>
+                <img src="https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&q=80&w=800"
+                  alt="Logística agrícola"
+                  className="absolute inset-0 w-full h-full object-cover opacity-50 mix-blend-luminosity" />
+                <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #2E7D32 0%, transparent 50%)' }} />
+              </div>
+            </div>
           </div>
+
+          {/* ──────────────────────────────────────────────────────────── */}
+          {/* SECTION 2 — Organizações e ONGs                             */}
+          {/* ──────────────────────────────────────────────────────────── */}
+          {flatOngProducts.length > 0 && (() => {
+            const totalPagesOng = Math.ceil(flatOngProducts.length / 2);
+            return (
+              <div className="mb-20">
+                <div className="flex items-end justify-between mb-8">
+                  <div>
+                    <p className="text-[#E65100] text-[11px] font-bold uppercase tracking-[0.22em] mb-2">Impacto Social</p>
+                    <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(22px, 2.4vw, 34px)' }}>Organizações e ONGs</h2>
+                    <p className="text-[#888] text-[13px] mt-1">Sementes crioulas e projectos de impacto comunitário.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setOngPage(p => Math.max(0, p - 1))} disabled={ongPage === 0}
+                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#E65100] transition-all disabled:opacity-30">
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button onClick={() => setOngPage(p => Math.min(totalPagesOng - 1, p + 1))} disabled={ongPage >= totalPagesOng - 1}
+                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#E65100] transition-all disabled:opacity-30">
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  {visibleOng.map(product => {
+                    const trans = translatedProducts[product.id] || { name: product.name, desc: product.description };
+                    return (
+                      <div key={product.id} className="group/card bg-white rounded-2xl border border-[#FFE0B2] p-5 flex items-center gap-5 hover:shadow-[0_8px_28px_rgba(230,81,0,0.09)] hover:-translate-y-0.5 transition-all duration-300">
+                        <div className="w-14 h-14 rounded-xl bg-[#FFF3E0] border border-[#FFE0B2] flex items-center justify-center flex-shrink-0 text-2xl">
+                          {product.images[0]
+                            ? <img src={product.images[0]} alt="" className="w-full h-full object-cover rounded-xl" onError={e => { e.currentTarget.style.display = 'none'; }} />
+                            : '🌱'
+                          }
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <Link to={`/product/${product.id}`}>
+                            <h4 className="font-poppins font-bold text-[#1C1C1C] text-[14px] mb-1 group-hover/card:text-[#E65100] transition-colors line-clamp-1">{trans.name}</h4>
+                          </Link>
+                          <p className="text-[#888] text-[12px] line-clamp-2 leading-relaxed">{trans.desc || 'Produto de impacto comunitário'}</p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className="font-poppins font-bold text-[#E65100] text-[15px]">{product.price.toLocaleString()}</p>
+                          <p className="text-[#AAAAAA] text-[9px] mb-2">MZN</p>
+                          <button onClick={() => addToCart(product)} disabled={product.stock <= 0}
+                            className="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-[#E65100] text-[#E65100] hover:bg-[#FFF3E0] transition-colors disabled:opacity-30">
+                            Contribuir
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {totalPagesOng > 1 && (
+                  <div className="flex justify-center gap-2 mt-6">
+                    {Array.from({ length: totalPagesOng }).map((_, i) => (
+                      <button key={i} onClick={() => setOngPage(i)}
+                        className="rounded-full transition-all duration-300"
+                        style={{ width: ongPage === i ? '28px' : '8px', height: '8px', background: ongPage === i ? '#E65100' : '#D0D0D0' }} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ──────────────────────────────────────────────────────────── */}
+          {/* SECTION 3 — Vendedores Locais                               */}
+          {/* ──────────────────────────────────────────────────────────── */}
+          {flatSellerProducts.length > 0 && (() => {
+            const totalPagesSell = Math.ceil(flatSellerProducts.length / 3);
+            return (
+              <div className="mb-8">
+                <div className="flex items-end justify-between mb-8">
+                  <div>
+                    <p className="text-[#6A1B9A] text-[11px] font-bold uppercase tracking-[0.22em] mb-2">Mercado Central</p>
+                    <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(22px, 2.4vw, 34px)' }}>Vendedores Locais</h2>
+                    <p className="text-[#888] text-[13px] mt-1">O melhor da curadoria artesanal da nossa região.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setSellerPage(p => Math.max(0, p - 1))} disabled={sellerPage === 0}
+                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#6A1B9A] transition-all disabled:opacity-30">
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button onClick={() => setSellerPage(p => Math.min(totalPagesSell - 1, p + 1))} disabled={sellerPage >= totalPagesSell - 1}
+                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#6A1B9A] transition-all disabled:opacity-30">
+                      <ChevronRight size={16} />
+                    </button>
+                    <Link to="/shop" className="ml-1 text-[#6A1B9A] font-bold text-[13px] hover:underline flex items-center gap-1">
+                      Ver todos os artesãos <ArrowRight size={13} />
+                    </Link>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                  {visibleSell.map(product => {
+                    const trans = translatedProducts[product.id] || { name: product.name, desc: product.description };
+                    const group = sellerGroups.find(g => g.products.some(p => p.id === product.id));
+                    return (
+                      <div key={product.id} className="group/card bg-white rounded-2xl overflow-hidden border border-[#E8E0F0] hover:shadow-[0_12px_36px_rgba(106,27,154,0.10)] hover:-translate-y-1 transition-all duration-300">
+                        <Link to={`/product/${product.id}`} className="block relative overflow-hidden" style={{ height: '200px', background: '#F3E5F5' }}>
+                          <img src={product.images[0]} alt={trans.name}
+                            className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-500"
+                            onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }} />
+                        </Link>
+                        <div className="p-4">
+                          <Link to={`/product/${product.id}`}>
+                            <h4 className="font-poppins font-bold text-[#1C1C1C] text-[14px] mb-0.5 group-hover/card:text-[#6A1B9A] transition-colors line-clamp-1">{trans.name}</h4>
+                          </Link>
+                          <p className="text-[#AAAAAA] text-[11px] mb-3">{group?.name || 'Vendedor Local'}</p>
+                          <div className="flex items-center justify-between">
+                            <span className="font-poppins font-bold text-[#6A1B9A] text-[15px]">{product.price.toLocaleString()} <span className="text-[10px] font-medium text-[#AAAAAA]">MZN</span></span>
+                            <button onClick={e => { e.preventDefault(); addToCart(product); }} disabled={product.stock <= 0}
+                              className="w-8 h-8 rounded-full bg-[#F3E5F5] hover:bg-[#6A1B9A] text-[#6A1B9A] hover:text-white flex items-center justify-center transition-all disabled:opacity-30">
+                              <Plus size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {totalPagesSell > 1 && (
+                  <div className="flex justify-center gap-2 mt-6">
+                    {Array.from({ length: totalPagesSell }).map((_, i) => (
+                      <button key={i} onClick={() => setSellerPage(i)}
+                        className="rounded-full transition-all duration-300"
+                        style={{ width: sellerPage === i ? '28px' : '8px', height: '8px', background: sellerPage === i ? '#6A1B9A' : '#D0D0D0' }} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </section>
 

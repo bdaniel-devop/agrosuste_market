@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CATEGORIES, MOZ_GEOGRAPHY } from '../constants';
 import { Product, User, UserRole } from '../types';
 import { useLanguage } from '../LanguageContext';
-import { ShoppingCart, MapPin, Package, Leaf, Store, SlidersHorizontal, X, ChevronDown, ChevronUp } from 'lucide-react';
+import { ShoppingCart, MapPin, Package, Leaf, Store, SlidersHorizontal, X, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const ENTITY_META: Record<string, { label: string; color: string; bg: string }> = {
   individual:        { label: 'Produtor Individual', color: '#2E7D32', bg: '#E8F5E9' },
@@ -56,19 +56,14 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
   const [priceMax, setPriceMax] = useState('');
   const [sortBy, setSortBy] = useState('featured');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const scrollRefs = React.useRef<Map<string, HTMLDivElement>>(new Map());
+  const scrollGroup = (key: string, dir: 'left' | 'right') => {
+    const el = scrollRefs.current.get(key);
+    if (el) el.scrollBy({ left: dir === 'right' ? 260 : -260, behavior: 'smooth' });
+  };
 
   const toggleCategory = (id: string) => {
     setSelectedCategories(prev => prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]);
-  };
-
-  const toggleGroup = (key: string) => {
-    setCollapsedGroups(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
   };
 
   const filtered = useMemo(() => products.filter(p => {
@@ -119,23 +114,23 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
   }, [sorted, sellers]);
 
   const hasFilters = selectedCategories.length > 0 || !!priceMin || !!priceMax;
-  const totalProducers = productGroups.filter(g => !g.isAdmin).length;
+  const totalGroups = productGroups.length;
 
   const FiltersPanel = () => (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Categorias */}
-      <div className="bg-white rounded-2xl border border-[#EBEBEB] p-5">
-        <h3 className="font-poppins font-bold text-[10px] text-[#9A9A9A] uppercase tracking-[0.18em] mb-4">{t('shop_cat_header')}</h3>
-        <div className="space-y-2.5">
+      <div>
+        <h3 className="font-poppins font-bold text-[10px] text-[#9A9080] uppercase tracking-[0.20em] mb-4">Categorias</h3>
+        <div className="space-y-3">
           {CATEGORIES.map(cat => (
             <label key={cat.id} className="flex items-center gap-2.5 cursor-pointer group">
               <input
                 type="checkbox"
                 checked={selectedCategories.includes(cat.id)}
                 onChange={() => toggleCategory(cat.id)}
-                className="w-4 h-4 rounded accent-[#2E7D32]"
+                className="w-4 h-4 rounded accent-[#1A1A1A]"
               />
-              <span className="text-[13px] text-[#3D3D3D] font-medium group-hover:text-[#2E7D32] transition-colors leading-tight">
+              <span className="text-[13px] text-[#3D3020] font-medium group-hover:text-[#1A1A1A] transition-colors leading-tight">
                 {cat.icon} {t(cat.name as any)}
               </span>
             </label>
@@ -143,24 +138,26 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
         </div>
       </div>
 
+      <div style={{ height: '1px', background: '#C8C0B0' }} />
+
       {/* Preço */}
-      <div className="bg-white rounded-2xl border border-[#EBEBEB] p-5">
-        <h3 className="font-poppins font-bold text-[10px] text-[#9A9A9A] uppercase tracking-[0.18em] mb-4">{t('shop_price_range_header')}</h3>
+      <div>
+        <h3 className="font-poppins font-bold text-[10px] text-[#9A9080] uppercase tracking-[0.20em] mb-4">Intervalo de Preço</h3>
         <div className="flex items-center gap-2">
           <input
             type="number"
-            placeholder={t('shop_price_min')}
+            placeholder="MÍN"
             value={priceMin}
             onChange={e => setPriceMin(e.target.value)}
-            className="w-full text-[12px] font-medium border border-[#E0E0E0] rounded-xl px-3 py-2 outline-none focus:border-[#2E7D32] bg-[#FAFAFA]"
+            className="w-full text-[12px] font-medium border border-[#C8C0B0] rounded-lg px-3 py-2 outline-none focus:border-[#1A1A1A] bg-white/70"
           />
-          <span className="text-[#C0C0C0] text-sm font-bold">—</span>
+          <span className="text-[#C0B8A8] text-sm font-bold">—</span>
           <input
             type="number"
-            placeholder={t('shop_price_max')}
+            placeholder="MÁX"
             value={priceMax}
             onChange={e => setPriceMax(e.target.value)}
-            className="w-full text-[12px] font-medium border border-[#E0E0E0] rounded-xl px-3 py-2 outline-none focus:border-[#2E7D32] bg-[#FAFAFA]"
+            className="w-full text-[12px] font-medium border border-[#C8C0B0] rounded-lg px-3 py-2 outline-none focus:border-[#1A1A1A] bg-white/70"
           />
         </div>
       </div>
@@ -168,25 +165,25 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
       {hasFilters && (
         <button
           onClick={() => { setSelectedCategories([]); setPriceMin(''); setPriceMax(''); }}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-red-200 bg-red-50 text-red-500 font-bold text-[12px] hover:bg-red-100 transition-colors"
+          className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[#C8C0B0] text-[#7A7060] font-bold text-[11px] hover:bg-[#E8E3DB] transition-colors uppercase tracking-wider"
         >
-          <X size={13} /> Limpar filtros
+          <X size={11} /> Limpar filtros
         </button>
       )}
     </div>
   );
 
   return (
-    <div className="bg-[#FAFAF8] min-h-screen">
+    <div className="min-h-screen" style={{ background: '#F4F1EB' }}>
 
       {/* ── Mobile filters overlay ── */}
       {mobileFiltersOpen && (
         <>
           <div className="lg:hidden fixed inset-0 bg-black/40 z-[90]" onClick={() => setMobileFiltersOpen(false)} />
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-[91] bg-[#FAFAF8] rounded-t-3xl p-6 max-h-[80vh] overflow-y-auto shadow-2xl">
+          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-[91] rounded-t-3xl p-6 max-h-[80vh] overflow-y-auto shadow-2xl" style={{ background: '#F4F1EB' }}>
             <div className="flex items-center justify-between mb-5">
               <span className="font-poppins font-bold text-[#1C1C1C] text-[16px]">Filtros</span>
-              <button onClick={() => setMobileFiltersOpen(false)} className="w-8 h-8 rounded-full bg-[#F0F0F0] flex items-center justify-center">
+              <button onClick={() => setMobileFiltersOpen(false)} className="w-8 h-8 rounded-full bg-[#E8E3DB] flex items-center justify-center">
                 <X size={16} />
               </button>
             </div>
@@ -195,11 +192,11 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
         </>
       )}
 
-      <div className="max-w-[1320px] mx-auto px-5 xl:px-8 py-10">
-        <div className="flex gap-7">
+      <div className="max-w-[1320px] mx-auto px-5 xl:px-8 py-12">
+        <div className="flex gap-8">
 
           {/* ─── Sidebar (desktop) ─── */}
-          <aside className="w-60 flex-shrink-0 hidden lg:block">
+          <aside className="w-56 flex-shrink-0 hidden lg:block">
             <div className="sticky top-[88px]">
               <FiltersPanel />
             </div>
@@ -209,50 +206,39 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
           <div className="flex-grow min-w-0">
 
             {/* ── Page header ── */}
-            <div className="mb-8">
-              <div className="flex items-start justify-between gap-4 mb-4">
+            <div className="mb-10">
+              <div className="flex items-start justify-between gap-4 mb-6">
                 <div>
-                  <h1 className="font-poppins font-bold text-[#1C1C1C] text-[26px] md:text-[32px] leading-tight mb-1">
+                  <h1 className="font-poppins font-bold text-[#1A1A1A] leading-tight mb-2" style={{ fontSize: 'clamp(28px, 3.5vw, 44px)' }}>
                     {t('shop_curated')}
                   </h1>
-                  <p className="text-[#6D6D6D] text-[13px] leading-relaxed">
+                  <p className="text-[#7A7060] text-[14px] leading-relaxed max-w-lg">
                     {t('shop_curated_desc')}
                   </p>
                 </div>
-                {/* Mobile filter button */}
                 <button
                   onClick={() => setMobileFiltersOpen(true)}
-                  className="lg:hidden flex-shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#E0E0E0] bg-white text-[#3D3D3D] font-semibold text-[13px] hover:border-[#2E7D32] hover:text-[#2E7D32] transition-colors"
+                  className="lg:hidden flex-shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D8D0C3] bg-white/70 text-[#3D3D3D] font-semibold text-[13px]"
                 >
                   <SlidersHorizontal size={14} />
                   Filtros
-                  {hasFilters && <span className="w-4 h-4 bg-[#2E7D32] text-white text-[9px] font-black rounded-full flex items-center justify-center">{selectedCategories.length + (priceMin ? 1 : 0) + (priceMax ? 1 : 0)}</span>}
+                  {hasFilters && <span className="w-4 h-4 bg-[#1A1A1A] text-white text-[9px] font-black rounded-full flex items-center justify-center">{selectedCategories.length + (priceMin ? 1 : 0) + (priceMax ? 1 : 0)}</span>}
                 </button>
               </div>
 
-              {/* Stats bar */}
-              <div className="flex items-center justify-between flex-wrap gap-3 pb-5 border-b border-[#F0F0F0]">
-                <div className="flex items-center gap-4 flex-wrap">
-                  <span className="text-[13px] text-[#6D6D6D]">
-                    <strong className="text-[#1C1C1C] font-semibold">{sorted.length}</strong> produtos
-                    {totalProducers > 0 && (
-                      <> · <strong className="text-[#1C1C1C] font-semibold">{totalProducers}</strong> {totalProducers === 1 ? 'produtor' : 'produtores'}</>
-                    )}
-                  </span>
-                  {hasFilters && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FFF3E0] text-[#E65100] text-[10px] font-bold rounded-full border border-[#FFE0B2]">
-                      Filtros activos
-                    </span>
-                  )}
-                </div>
+              <div className="flex items-center justify-between flex-wrap gap-3 pb-5 border-b border-[#D8D0C3]">
+                <span className="text-[13px] text-[#7A7060]">
+                  <strong className="text-[#1A1A1A] font-semibold">{totalGroups}</strong> {totalGroups === 1 ? 'curadoria encontrada' : 'curadorias encontradas'}
+                  {hasFilters && <span className="ml-3 px-2.5 py-0.5 bg-[#1A1A1A] text-white text-[9px] font-bold rounded-full">Filtros activos</span>}
+                </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-[12px] text-[#9A9A9A] font-medium">{t('shop_sort_by')}</span>
+                  <span className="text-[11px] text-[#9A9060] font-medium uppercase tracking-[0.1em]">Ordenar</span>
                   <select
                     value={sortBy}
                     onChange={e => setSortBy(e.target.value)}
-                    className="text-[13px] font-semibold text-[#1C1C1C] border border-[#E0E0E0] rounded-lg px-3 py-1.5 outline-none focus:border-[#2E7D32] bg-white"
+                    className="text-[13px] font-semibold text-[#1A1A1A] border border-[#D8D0C3] rounded-lg px-3 py-1.5 outline-none focus:border-[#1A1A1A] bg-white/80"
                   >
-                    <option value="featured">{t('shop_sort_featured')}</option>
+                    <option value="featured">Destaques da Temporada</option>
                     <option value="price_asc">{t('shop_sort_price_asc')}</option>
                     <option value="price_desc">{t('shop_sort_price_desc')}</option>
                     <option value="name">{t('shop_sort_name')}</option>
@@ -263,15 +249,13 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
 
             {/* ── Active category chips ── */}
             {selectedCategories.length > 0 && (
-              <div className="flex flex-wrap gap-2 mb-6">
+              <div className="flex flex-wrap gap-2 mb-8">
                 {selectedCategories.map(id => {
                   const cat = CATEGORIES.find(c => c.id === id);
                   if (!cat) return null;
                   return (
-                    <button
-                      key={id}
-                      onClick={() => toggleCategory(id)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E8F5E9] border border-[#2E7D32]/25 text-[#2E7D32] text-[11px] font-bold hover:bg-[#C8E6C9] transition-colors"
+                    <button key={id} onClick={() => toggleCategory(id)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1A1A1A] text-white text-[11px] font-bold hover:bg-[#333] transition-colors"
                     >
                       {cat.icon} {t(cat.name as any)} <X size={11} />
                     </button>
@@ -282,222 +266,133 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
 
             {/* ── Product groups ── */}
             {productGroups.length > 0 ? (
-              <div className="space-y-10">
+              <div className="space-y-14">
                 {productGroups.map(group => {
                   const entityMeta = group.entityType ? ENTITY_META[group.entityType] : null;
                   const initials = group.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
-                  const isCollapsed = collapsedGroups.has(group.key);
+                  const typeLine = [
+                    group.isAdmin ? 'PLATAFORMA OFICIAL' : (entityMeta?.label.toUpperCase() || 'PRODUTOR LOCAL'),
+                    group.province?.toUpperCase() || 'MOÇAMBIQUE',
+                  ].join(' · ');
+                  const ctaLabel = group.isAdmin ? 'VER TODOS OS PRODUTOS' : 'EXPLORAR CATÁLOGO COMPLETO';
 
                   return (
                     <div key={group.key}>
-
-                      {/* Producer header */}
-                      {group.isAdmin ? (
-                        <div
-                          className="relative overflow-hidden rounded-2xl p-5 md:p-6 mb-5 flex flex-col sm:flex-row sm:items-center gap-4 cursor-pointer"
-                          style={{ background: 'linear-gradient(135deg, #1B5E20 0%, #2E7D32 55%, #33691E 100%)', boxShadow: '0 6px 28px rgba(27,94,32,0.25)' }}
-                          onClick={() => toggleGroup(group.key)}
-                        >
-                          <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.12) 1px, transparent 1px)', backgroundSize: '22px 22px', opacity: 0.25 }} />
-                          <div className="absolute top-[-40px] right-[5%] w-[220px] h-[220px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(110,217,115,0.18) 0%, transparent 70%)' }} />
-
-                          <div className="relative flex items-center gap-4 flex-1 min-w-0">
-                            <div className="flex-shrink-0 w-12 h-12 rounded-2xl bg-white/15 border border-white/30 flex items-center justify-center shadow-md">
-                              <Leaf size={22} className="text-white" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <h3 className="font-poppins font-bold text-white text-[16px] leading-tight">{group.name}</h3>
-                                <span className="px-2.5 py-0.5 rounded-full bg-white/18 border border-white/28 text-[9px] font-black text-white uppercase tracking-wider">✓ Plataforma Oficial</span>
-                              </div>
-                              <div className="flex items-center gap-3 flex-wrap">
-                                <span className="flex items-center gap-1 text-[#A5D6A7] text-[11px] font-semibold">
-                                  <Package size={11} /> {group.products.length} {group.products.length === 1 ? 'produto' : 'produtos'}
-                                </span>
-                                <span className="flex items-center gap-1 text-white/55 text-[11px]">
-                                  <MapPin size={11} /> Moçambique
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="relative flex-shrink-0 text-white/70">
-                            {isCollapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
-                          </div>
+                      {/* ─── Producer header — minimal text style ─── */}
+                      <div className="flex items-end justify-between mb-5 pb-4" style={{ borderBottom: '1px solid #C8C0B0' }}>
+                        <div>
+                          <h3 className="font-poppins font-bold text-[#1A1A1A] mb-1" style={{ fontSize: 'clamp(18px, 2vw, 22px)' }}>
+                            {group.name}
+                          </h3>
+                          <p className="text-[#9A9080] text-[10px] font-bold uppercase tracking-[0.14em]">
+                            {group.name.toUpperCase()} · {typeLine}
+                          </p>
                         </div>
-                      ) : (
-                        <div
-                          className="bg-white rounded-2xl border border-[#EBEBEB] p-5 md:p-6 mb-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-[0_4px_20px_rgba(0,0,0,0.06)] hover:border-[#2E7D32]/20 transition-all duration-300 cursor-pointer"
-                          style={{ borderLeft: '4px solid #2E7D32' }}
-                          onClick={() => toggleGroup(group.key)}
-                        >
-                          <div className="flex-shrink-0 w-12 h-12 rounded-2xl overflow-hidden bg-[#F3F8F3] border border-[#E0EEE0] flex items-center justify-center shadow-sm">
-                            {group.logo ? (
-                              <img src={group.logo} alt={group.name} className="w-full h-full object-cover" />
-                            ) : (
-                              <span className="font-poppins font-black text-[16px] text-[#2E7D32]">{initials}</span>
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1 flex-wrap">
-                              <h3 className="font-poppins font-bold text-[#1C1C1C] text-[15px] leading-tight">{group.name}</h3>
-                              {entityMeta && (
-                                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider" style={{ background: entityMeta.bg, color: entityMeta.color }}>
-                                  {entityMeta.label}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-3 flex-wrap">
-                              <span className="flex items-center gap-1 text-[#2E7D32] text-[11px] font-semibold">
-                                <Package size={11} /> {group.products.length} {group.products.length === 1 ? 'produto' : 'produtos'}
-                              </span>
-                              {group.province && (
-                                <>
-                                  <span className="text-[#D0D0D0] text-[10px]">·</span>
-                                  <span className="flex items-center gap-1 text-[#888] text-[11px]">
-                                    <MapPin size={11} /> {group.province}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex-shrink-0 text-[#AAAAAA]">
-                            {isCollapsed ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
-                          </div>
+                        <div className="flex items-center gap-3 flex-shrink-0">
+                          <button onClick={() => scrollGroup(group.key, 'left')}
+                            className="w-8 h-8 rounded-full border border-[#C8C0B0] bg-white/60 flex items-center justify-center hover:bg-white hover:border-[#1A1A1A] transition-all">
+                            <ChevronLeft size={14} className="text-[#1A1A1A]" />
+                          </button>
+                          <button onClick={() => scrollGroup(group.key, 'right')}
+                            className="w-8 h-8 rounded-full border border-[#C8C0B0] bg-white/60 flex items-center justify-center hover:bg-white hover:border-[#1A1A1A] transition-all">
+                            <ChevronRight size={14} className="text-[#1A1A1A]" />
+                          </button>
+                          <Link to="/shop" className="text-[#7A7060] text-[10px] font-bold uppercase tracking-[0.1em] hover:text-[#1A1A1A] transition-colors ml-1">
+                            {ctaLabel} →
+                          </Link>
                         </div>
-                      )}
+                      </div>
 
-                      {/* Product grid (collapsible) */}
-                      {!isCollapsed && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                          {group.products.map(product => (
-                            <div key={product.id} className="group bg-white rounded-2xl border border-[#EBEBEB] overflow-hidden hover:shadow-[0_10px_32px_rgba(0,0,0,0.08)] hover:-translate-y-1 transition-all duration-300 flex flex-col">
-                              <Link to={`/product/${product.id}`} className="block relative overflow-hidden bg-[#F5F5F0]" style={{ height: '200px' }}>
-                                <img
-                                  src={product.images[0]}
-                                  alt={product.name}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                  onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }}
-                                />
-                                <div className="absolute top-3 left-3">
-                                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/92 backdrop-blur-sm text-[#2E7D32] shadow-sm border border-[#E8F5E9]">
-                                    {CERT_LABELS[product.categoryId] || t('shop_verified')}
-                                  </span>
-                                </div>
-                                {product.stock <= 0 && (
-                                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                                    <span className="bg-red-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-full">{t('shop_out_of_stock')}</span>
-                                  </div>
+                      {/* ─── Product cards horizontal scroll ─── */}
+                      <div
+                        ref={el => { if (el) scrollRefs.current.set(group.key, el); }}
+                        className="flex gap-5 overflow-x-auto pb-2 snap-x snap-mandatory"
+                        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' } as React.CSSProperties}
+                      >
+                        {group.products.map(product => (
+                          <div
+                            key={product.id}
+                            className="flex-shrink-0 snap-start bg-white overflow-hidden flex flex-col group/card"
+                            style={{ width: '220px', borderRadius: '16px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', border: '1px solid rgba(200,192,176,0.5)' }}
+                          >
+                            <Link to={`/product/${product.id}`} className="relative block overflow-hidden" style={{ height: '230px', background: '#EDE9E2' }}>
+                              <img
+                                src={product.images[0]}
+                                alt={product.name}
+                                className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-500"
+                                onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }}
+                              />
+                              {/* Cert badges bottom of image */}
+                              <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5">
+                                <span className="text-[8px] font-black px-2 py-0.5 rounded-full backdrop-blur-sm" style={{ background: 'rgba(255,255,255,0.90)', color: '#1A1A1A', letterSpacing: '0.06em' }}>
+                                  {CERT_LABELS[product.categoryId] || 'VERIFICADO'}
+                                </span>
+                                {group.entityType === 'cooperativa' && (
+                                  <span className="text-[8px] font-black px-2 py-0.5 rounded-full backdrop-blur-sm" style={{ background: 'rgba(255,255,255,0.90)', color: '#2E7D32', letterSpacing: '0.06em' }}>FAIR TRADE</span>
                                 )}
-                              </Link>
-                              <div className="p-4 flex flex-col flex-grow">
-                                <Link to={`/product/${product.id}`} className="block mb-auto">
-                                  <h3 className="font-poppins font-bold text-[#1C1C1C] text-[14px] leading-snug mb-1 group-hover:text-[#2E7D32] transition-colors line-clamp-2">
-                                    {product.name}
-                                  </h3>
-                                  <p className="text-[#B0B0B0] text-[10px] font-semibold uppercase tracking-widest mb-3">
-                                    {product.unit}
-                                  </p>
-                                  {/* Seller identity tag */}
-                                  <div className="pt-3 border-t border-[#F0F0F0]">
-                                    <div className="flex items-start gap-2.5">
-                                      {/* Avatar */}
-                                      <div
-                                        className="w-10 h-10 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm"
-                                        style={group.isAdmin
-                                          ? { background: 'linear-gradient(135deg,#1B5E20,#2E7D32)', border: '2px solid #1B5E20' }
-                                          : { background: '#F0FAF0', border: '2px solid #CCE8CC' }}
-                                      >
-                                        {group.logo
-                                          ? <img src={group.logo} alt="" className="w-full h-full object-cover" />
-                                          : group.isAdmin
-                                            ? <span className="text-white text-[14px]">🌿</span>
-                                            : <span className="font-black text-[13px] text-[#2E7D32]">{initials.slice(0, 2)}</span>
-                                        }
-                                      </div>
-                                      {/* Info */}
-                                      <div className="min-w-0 flex-1">
-                                        <p className="text-[12px] font-bold text-[#1A1A1A] truncate leading-tight mb-1.5">
-                                          {group.isAdmin ? 'AgroSuste Market' : group.name}
-                                        </p>
-                                        <div className="flex flex-wrap gap-1">
-                                          {group.isAdmin ? (
-                                            <span className="inline-flex items-center gap-1 text-[9px] font-black px-2 py-0.5 rounded-full bg-[#E8F5E9] text-[#1B5E20]">✓ Plataforma Oficial</span>
-                                          ) : (
-                                            <>
-                                              {entityMeta && (
-                                                <span className="text-[9px] font-black px-2 py-0.5 rounded-full" style={{ background: entityMeta.bg, color: entityMeta.color }}>
-                                                  {entityMeta.label}
-                                                </span>
-                                              )}
-                                              {ROLE_META[group.role] && (
-                                                <span className="text-[9px] font-bold px-2 py-0.5 rounded-full" style={{ background: ROLE_META[group.role].bg, color: ROLE_META[group.role].color }}>
-                                                  {ROLE_META[group.role].label}
-                                                </span>
-                                              )}
-                                            </>
-                                          )}
-                                        </div>
-                                        {!group.isAdmin && group.fullName && group.fullName !== group.name && (
-                                          <p className="text-[10px] text-[#888] mt-1.5 truncate">
-                                            Registado por{' '}
-                                            <span className="font-semibold text-[#555]">{group.fullName}</span>
-                                          </p>
-                                        )}
-                                        {!group.isAdmin && group.province && (
-                                          <p className="text-[9px] text-[#AAAAAA] mt-0.5 flex items-center gap-1 truncate">
-                                            <MapPin size={9} /> {group.province}
-                                          </p>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </Link>
-                                <div className="flex items-center justify-between mt-3">
-                                  <Link to={`/product/${product.id}`} className="font-poppins font-bold text-[#2E7D32] text-[16px]">
-                                    {product.price.toLocaleString()}
-                                    <span className="text-[10px] font-semibold text-[#A0A0A0] ml-1">MZN</span>
-                                  </Link>
-                                  <button
-                                    onClick={() => addToCart(product)}
-                                    disabled={product.stock <= 0}
-                                    className="w-8 h-8 bg-[#E8F5E9] hover:bg-[#2E7D32] text-[#2E7D32] hover:text-white rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
-                                    title={t('add_to_cart')}
-                                  >
-                                    <ShoppingCart size={14} />
-                                  </button>
+                                {group.entityType === 'individual' && (
+                                  <span className="text-[8px] font-black px-2 py-0.5 rounded-full backdrop-blur-sm" style={{ background: 'rgba(255,255,255,0.90)', color: '#5D4037', letterSpacing: '0.06em' }}>ARTESANAL</span>
+                                )}
+                                {group.isAdmin && (
+                                  <span className="text-[8px] font-black px-2 py-0.5 rounded-full backdrop-blur-sm" style={{ background: 'rgba(255,255,255,0.90)', color: '#1565C0', letterSpacing: '0.06em' }}>NATIVO</span>
+                                )}
+                              </div>
+                              {product.stock <= 0 && (
+                                <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                  <span className="bg-white text-[#1A1A1A] text-[9px] font-black px-3 py-1 rounded-full uppercase tracking-wider">Esgotado</span>
                                 </div>
+                              )}
+                            </Link>
+
+                            <div className="p-4 flex flex-col flex-grow">
+                              <Link to={`/product/${product.id}`} className="block mb-auto">
+                                <h4 className="font-poppins font-bold text-[#1A1A1A] text-[14px] leading-snug mb-1 line-clamp-2">{product.name}</h4>
+                                <p className="text-[#9A9080] text-[11px] italic leading-relaxed line-clamp-2">
+                                  {product.description || `Processado em ${group.province || 'Moçambique'} · ${product.unit}`}
+                                </p>
+                              </Link>
+                              <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid #EDE9E2' }}>
+                                <div>
+                                  <span className="font-poppins font-bold text-[#1A1A1A] text-[17px]">{product.price.toLocaleString()}</span>
+                                  <span className="text-[#9A9080] text-[10px] ml-1.5 uppercase tracking-wide">{product.unit}</span>
+                                </div>
+                                <button
+                                  onClick={() => addToCart(product)}
+                                  disabled={product.stock <= 0}
+                                  className="w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 disabled:opacity-30 hover:scale-110 active:scale-95"
+                                  style={{ background: '#1A1A1A', color: 'white' }}
+                                  title={t('add_to_cart')}
+                                >
+                                  <Plus size={14} />
+                                </button>
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      )}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center py-24 text-center">
-                <div className="w-16 h-16 rounded-2xl bg-[#F3F8F3] border border-[#E0EEE0] flex items-center justify-center mb-5">
-                  <Store size={28} className="text-[#A5D6A7]" />
+                <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-5" style={{ background: '#E8E3DB', border: '1px solid #D8D0C3' }}>
+                  <Store size={28} className="text-[#9A9080]" />
                 </div>
-                <h3 className="font-poppins font-bold text-[#1C1C1C] text-xl mb-2">
+                <h3 className="font-poppins font-bold text-[#1A1A1A] text-xl mb-2">
                   {hasFilters ? t('shop_no_products') : 'Nenhum produto disponível'}
                 </h3>
-                <p className="text-[#6D6D6D] text-sm mb-6">
+                <p className="text-[#7A7060] text-sm mb-6">
                   {hasFilters ? t('shop_adjust_filters') : 'Os produtores estão a preparar as suas colheitas.'}
                 </p>
                 {hasFilters && (
-                  <button
-                    onClick={() => { setSelectedCategories([]); setPriceMin(''); setPriceMax(''); }}
-                    className="text-[#2E7D32] font-bold text-sm underline hover:no-underline"
-                  >
+                  <button onClick={() => { setSelectedCategories([]); setPriceMin(''); setPriceMax(''); }}
+                    className="text-[#1A1A1A] font-bold text-sm underline hover:no-underline">
                     {t('shop_clear_filters')}
                   </button>
                 )}
               </div>
             )}
-
           </div>
         </div>
       </div>
