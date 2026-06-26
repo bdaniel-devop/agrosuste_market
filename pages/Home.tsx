@@ -2,43 +2,31 @@
 import { Link } from 'react-router-dom';
 import React from 'react';
 import { CATEGORIES } from '../constants';
-import { Product, User, UserRole } from '../types';
+import { Product, User } from '../types';
 import { useLanguage } from '../LanguageContext';
-import { ArrowRight, ShieldCheck, Banknote, Globe, ShoppingCart, ChevronLeft, ChevronRight, MapPin, Package, Store, Leaf, Search, Plus } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Banknote, Globe, ShoppingCart, ChevronLeft, ChevronRight, Store } from 'lucide-react';
 
-const CERT_LABELS: Record<string, string> = {
-  '1': 'Secagem Natural', '2': 'Rastreável', '3': 'Orgânico',
-  '4': 'Regenerativo', '5': 'Nativo', '6': 'Agro-Tech',
-};
-
-const ENTITY_META: Record<string, { label: string; color: string; bg: string }> = {
-  individual:        { label: 'Produtor Individual', color: '#2E7D32', bg: '#E8F5E9' },
-  associacao:        { label: 'Associação',          color: '#0277BD', bg: '#E1F5FE' },
-  cooperativa:       { label: 'Cooperativa',         color: '#00695C', bg: '#E0F2F1' },
-  empresa:           { label: 'Empresa',             color: '#6A1B9A', bg: '#F3E5F5' },
-  ong_internacional: { label: 'ONG Internacional',   color: '#E65100', bg: '#FFF3E0' },
-  outro:             { label: 'Entidade',            color: '#455A64', bg: '#ECEFF1' },
-};
-
-const ROLE_META: Record<string, { label: string; color: string; bg: string }> = {
-  produtor:              { label: 'Produtor',              color: '#2E7D32', bg: '#E8F5E9' },
-  administrador:         { label: 'Administrador',         color: '#5D4037', bg: '#EFEBE9' },
-  transportador:         { label: 'Transportador',         color: '#1565C0', bg: '#E3F2FD' },
-  parceiro_estrategico:  { label: 'Parceiro Estratégico',  color: '#6A1B9A', bg: '#F3E5F5' },
-  extensionista:         { label: 'Extensionista',         color: '#00695C', bg: '#E0F2F1' },
-};
-
-interface ProducerGroup {
-  key: string;
-  isAdmin: boolean;
-  name: string;
-  fullName: string;
-  role: string;
-  entityType?: string;
-  logo?: string;
-  province?: string;
-  products: Product[];
+/** Retorna badge de entidade a partir do seller — nunca mostra "Plataforma Oficial" nos cards */
+function getEntityBadge(seller?: User | null): { label: string; color: string; bg: string } {
+  if (!seller) return { label: 'Produtor', color: '#2E7D32', bg: '#E8F5E9' };
+  const ent = (seller.entityType as string) || '';
+  const role = (seller.role as string) || '';
+  if (ent === 'ong_internacional') return { label: 'ONG',                    color: '#B71C1C', bg: '#FFEBEE' };
+  if (ent === 'associacao')        return { label: 'Associação',             color: '#E65100', bg: '#FFF3E0' };
+  if (ent === 'cooperativa')       return { label: 'Cooperativa',            color: '#4527A0', bg: '#EDE7F6' };
+  if (ent === 'empresa')           return { label: 'Organização',            color: '#6A1B9A', bg: '#F3E5F5' };
+  if (ent === 'individual') {
+    if (role === 'produtor')      return { label: 'Produtor Individual',     color: '#2E7D32', bg: '#E8F5E9' };
+    if (role === 'extensionista') return { label: 'Extensionista',           color: '#00695C', bg: '#E0F2F1' };
+    return                               { label: 'Produtor Local',          color: '#388E3C', bg: '#F1F8E9' };
+  }
+  if (role === 'transportador')        return { label: 'Transportador',        color: '#1565C0', bg: '#E3F2FD' };
+  if (role === 'parceiro_estrategico') return { label: 'Parceiro Estratégico', color: '#6A1B9A', bg: '#F3E5F5' };
+  if (role === 'extensionista')        return { label: 'Extensionista',        color: '#00695C', bg: '#E0F2F1' };
+  return { label: 'Produtor', color: '#2E7D32', bg: '#E8F5E9' };
 }
+
+type SectionItem = { product: Product; seller?: User };
 
 interface HomeProps {
   addToCart: (p: Product) => void;
@@ -90,60 +78,32 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
   const totalPartnerPages = Math.ceil(partners.length / PARTNERS_PER_PAGE);
   const visiblePartners = partners.slice(partnerPage * PARTNERS_PER_PAGE, (partnerPage + 1) * PARTNERS_PER_PAGE);
 
-  const CARDS_PER_PAGE = 4;
-  const [prodPage, setProdPage] = React.useState(0);
-  const [ongPage, setOngPage] = React.useState(0);
-  const [sellerPage, setSellerPage] = React.useState(0);
 
-  const productGroups = React.useMemo((): ProducerGroup[] => {
-    if (products.length === 0) return [];
-    const map = new Map<string, ProducerGroup>();
-    products.forEach(p => {
-      const profile = sellers.find(s => s.id === p.producerId);
-      const key = p.producerId || '__agrosuste__';
-      if (!map.has(key)) {
-        const noProfile = !profile;
-        const hasEntity = !!(profile?.entityName);
-        // "AgroSuste Market" only when there's truly no profile info
-        const displayName = noProfile
-          ? 'AgroSuste Market'
-          : (profile.entityName || profile.fullName || 'AgroSuste Market');
-        // Green-gradient "plataforma" style only when admin WITH no own entity info
-        const isPlatform = noProfile || (profile.role === UserRole.ADMIN && !hasEntity);
-        map.set(key, {
-          key,
-          isAdmin: isPlatform,
-          name: displayName,
-          fullName: profile?.fullName || '',
-          role: profile?.role || UserRole.ADMIN,
-          entityType: profile?.entityType as string | undefined,
-          logo: profile?.logo,
-          province: profile?.province,
-          products: [],
-        });
-      }
-      map.get(key)!.products.push(p);
-    });
-    return [...map.values()].sort((a, b) => {
-      if (a.isAdmin && !b.isAdmin) return -1;
-      if (!a.isAdmin && b.isAdmin) return 1;
-      return b.products.length - a.products.length;
-    });
+  /** Agrupa produtos por tipo de entidade para renderização em secções */
+  const marketplaceSections = React.useMemo(() => {
+    const sellerMap = new Map<string, User>(sellers.map(s => [s.id, s]));
+    const result: Record<string, SectionItem[]> = {
+      produtor: [], associacao: [], organizacao: [], ong: [],
+    };
+    for (const p of products) {
+      const seller: User | undefined = sellerMap.get(p.producerId);
+      const ent = String(seller?.entityType ?? '');
+      const role = String(seller?.role ?? '');
+      const item: SectionItem = { product: p, seller };
+      if (ent === 'ong_internacional')                        result.ong.push(item);
+      else if (ent === 'associacao' || ent === 'cooperativa') result.associacao.push(item);
+      else if (ent === 'empresa')                             result.organizacao.push(item);
+      else                                                    result.produtor.push(item);
+      void role; // used implicitly via getEntityBadge
+    }
+    return result;
   }, [products, sellers]);
 
-  const ongGroups = productGroups.filter(g => g.entityType === 'ong_internacional');
-  const sellerGroups = productGroups.filter(g => g.entityType === 'empresa');
-  const producerGroups = productGroups.filter(g => !ongGroups.includes(g) && !sellerGroups.includes(g));
-
-  const flatProducerProducts = producerGroups.flatMap(g => g.products);
-  const flatOngProducts = ongGroups.flatMap(g => g.products);
-  const flatSellerProducts = sellerGroups.flatMap(g => g.products);
-
-  const visibleProd = flatProducerProducts.slice(prodPage * CARDS_PER_PAGE, (prodPage + 1) * CARDS_PER_PAGE);
-  const visibleOng  = flatOngProducts.slice(ongPage * 2, (ongPage + 1) * 2);
-  const visibleSell = flatSellerProducts.slice(sellerPage * 3, (sellerPage + 1) * 3);
-
-  const totalProducers = productGroups.filter(g => !g.isAdmin).length;
+  const sectionRefs = React.useRef<Map<string, HTMLDivElement>>(new Map());
+  const scrollSection = (key: string, dir: 'left' | 'right') => {
+    const el = sectionRefs.current.get(key);
+    if (el) el.scrollBy({ left: dir === 'right' ? 280 : -280, behavior: 'smooth' });
+  };
 
   return (
     <div>
@@ -191,14 +151,31 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
             </button>
           </div>
 
-          <div className="flex gap-10 md:gap-16">
-            {[['500+', 'Produtores'], ['11', 'Províncias'], ['30+', 'Países']].map(([val, lbl]) => (
-              <div key={lbl}>
-                <div className="font-poppins font-bold text-white leading-none mb-1.5" style={{ fontSize: 'clamp(22px, 2.8vw, 36px)' }}>{val}</div>
-                <div className="text-white/38 text-[10px] uppercase tracking-[0.16em] font-inter">{lbl}</div>
+          {(() => {
+            const activeEntities = sellers.filter(s => s.role !== 'administrador' && s.role !== 'comprador');
+            const uniqueProvinces = new Set(
+              [...sellers.map(s => s.province), ...products.map(p => {
+                const s = sellers.find(x => x.id === p.producerId);
+                return s?.province;
+              })].filter(Boolean)
+            ).size;
+            const totalProducts = products.length;
+            const stats = [
+              [activeEntities.length > 0 ? `${activeEntities.length}` : '500+', 'Produtores'],
+              [uniqueProvinces > 0 ? `${uniqueProvinces}` : '11', 'Províncias'],
+              [totalProducts > 0 ? `${totalProducts}+` : '30+', 'Produtos'],
+            ];
+            return (
+              <div className="flex gap-10 md:gap-16">
+                {stats.map(([val, lbl]) => (
+                  <div key={lbl}>
+                    <div className="font-poppins font-bold text-white leading-none mb-1.5" style={{ fontSize: 'clamp(22px, 2.8vw, 36px)' }}>{val}</div>
+                    <div className="text-white/38 text-[10px] uppercase tracking-[0.16em] font-inter">{lbl}</div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            );
+          })()}
         </div>
 
         <div className="absolute bottom-0 inset-x-0 h-28 pointer-events-none" style={{ background: 'linear-gradient(to top, #FAF9F6, transparent)' }} />
@@ -236,39 +213,27 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
         </div>
       </section>
 
-      {/* ─── MARKETPLACE SECTIONS ────────────────────────────────────── */}
-      <section className="px-6 md:px-20 xl:px-32 pb-28">
+      {/* ─── MARKETPLACE ─────────────────────────────────────────────── */}
+      <section className="px-6 md:px-20 xl:px-32 pb-28" style={{ background: '#FAFAF8' }}>
         <div className="max-w-7xl mx-auto">
 
-          {/* ── Search + Filter pills ── */}
-          <div className="mb-14">
-            <div className="relative max-w-2xl mb-6">
-              <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#AAAAAA] pointer-events-none" />
-              <input
-                readOnly
-                onClick={() => { window.location.hash = '/shop'; }}
-                placeholder="Pesquisar produtos, fazendas ou cooperativas..."
-                className="w-full bg-white border border-[#E8E8E8] rounded-2xl pl-10 pr-4 py-4 text-[14px] text-[#1C1C1C] outline-none cursor-pointer shadow-sm hover:border-[#2E7D32] transition-colors"
-              />
+          {/* Section header */}
+          <div className="flex items-end justify-between mb-16 pt-20">
+            <div>
+              <p className="text-[#2E7D32] text-[11px] font-bold uppercase tracking-[0.22em] mb-3">Marketplace</p>
+              <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(24px, 2.8vw, 38px)', lineHeight: 1.15 }}>
+                Compre directamente<br />dos produtores
+              </h2>
+              {products.length > 0 && (
+                <p className="text-[#888] text-[14px] mt-2.5">{products.length} produto{products.length !== 1 ? 's' : ''} disponíve{products.length !== 1 ? 'is' : 'l'}</p>
+              )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {['Todos', 'Produtor', 'Vendedor', 'Logística', 'Organização', 'ONG'].map((pill, i) => (
-                <Link
-                  key={pill}
-                  to={i === 0 ? '/shop' : `/shop?role=${pill.toLowerCase()}`}
-                  className="px-5 py-2 rounded-full text-[12px] font-bold transition-all duration-200"
-                  style={i === 0
-                    ? { background: '#1C1C1C', color: 'white' }
-                    : { background: 'white', color: '#555', border: '1px solid #E0E0E0' }
-                  }
-                >
-                  {pill}
-                </Link>
-              ))}
-            </div>
+            <Link to="/shop" className="hidden sm:inline-flex items-center gap-1.5 text-[#2E7D32] font-bold text-[13px] hover:gap-3 transition-all duration-200 flex-shrink-0 ml-8">
+              Ver todo o mercado <ArrowRight size={15} />
+            </Link>
           </div>
 
-          {/* ── Empty state ── */}
+          {/* Empty state */}
           {products.length === 0 && (
             <div className="flex flex-col items-center justify-center py-24 gap-5">
               <div className="w-16 h-16 rounded-2xl bg-[#F3F8F3] border border-[#E0EEE0] flex items-center justify-center">
@@ -278,76 +243,151 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
             </div>
           )}
 
-          {/* ──────────────────────────────────────────────────────────── */}
-          {/* SECTION 1 — Produtores de Pequena Escala                    */}
-          {/* ──────────────────────────────────────────────────────────── */}
-          {flatProducerProducts.length > 0 && (() => {
-            const totalPages = Math.ceil(flatProducerProducts.length / CARDS_PER_PAGE);
-            return (
-              <div className="mb-20">
-                {/* Header */}
-                <div className="flex items-end justify-between mb-8">
-                  <div>
-                    <p className="text-[#2E7D32] text-[11px] font-bold uppercase tracking-[0.22em] mb-2">Marketplace</p>
-                    <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(22px, 2.4vw, 34px)' }}>
-                      Produtores de Pequena Escala
-                    </h2>
-                    <p className="text-[#888] text-[13px] mt-1">Colheita directa, focada em agricultura regenerativa.</p>
+          {/* Sections by entity type */}
+          <div className="space-y-20">
+            {[
+              {
+                key: 'produtor',
+                icon: '🌱',
+                title: 'Produtores Individuais',
+                subtitle: 'Compre directamente de agricultores locais verificados',
+                accent: '#2E7D32',
+                accentLight: '#E8F5E9',
+                items: marketplaceSections.produtor,
+              },
+              {
+                key: 'associacao',
+                icon: '🤝',
+                title: 'Associações & Cooperativas',
+                subtitle: 'Colectivos agrícolas e cooperativas certificadas',
+                accent: '#E65100',
+                accentLight: '#FFF3E0',
+                items: marketplaceSections.associacao,
+              },
+              {
+                key: 'organizacao',
+                icon: '🏢',
+                title: 'Organizações',
+                subtitle: 'Empresas e parceiros do ecossistema agrícola',
+                accent: '#6A1B9A',
+                accentLight: '#F3E5F5',
+                items: marketplaceSections.organizacao,
+              },
+              {
+                key: 'ong',
+                icon: '♥',
+                title: 'ONGs e Iniciativas Sociais',
+                subtitle: 'Sementes críticas e projetos de impacto comunitário',
+                accent: '#B71C1C',
+                accentLight: '#FFEBEE',
+                items: marketplaceSections.ong,
+              },
+            ].filter(s => s.items.length > 0).map(section => (
+              <div key={section.key}>
+
+                {/* Section divider header */}
+                <div className="flex items-center justify-between mb-8">
+                  <div className="flex items-center gap-4">
+                    {/* Accent bar */}
+                    <div className="w-1 h-10 rounded-full" style={{ background: section.accent }} />
+                    <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-[18px]"
+                      style={{ background: section.accentLight }}>
+                      {section.icon}
+                    </div>
+                    <div>
+                      <h3 className="font-poppins font-bold text-[#1A1A1A] text-[20px] leading-none">{section.title}</h3>
+                      <p className="text-[#999] text-[12px] mt-1 font-inter">{section.subtitle}</p>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0 ml-4">
-                    <button onClick={() => setProdPage(p => Math.max(0, p - 1))} disabled={prodPage === 0}
-                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#2E7D32] hover:text-[#2E7D32] transition-all disabled:opacity-30">
-                      <ChevronLeft size={16} />
+                  <div className="flex items-center gap-2 flex-shrink-0 ml-6">
+                    <button onClick={() => scrollSection(section.key, 'left')}
+                      className="w-9 h-9 rounded-full border border-[#E4E4E4] bg-white flex items-center justify-center text-[#999] transition-all hover:border-[#1A1A1A] hover:text-[#1A1A1A]">
+                      <ChevronLeft size={15} />
                     </button>
-                    <button onClick={() => setProdPage(p => Math.min(totalPages - 1, p + 1))} disabled={prodPage >= totalPages - 1}
-                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#2E7D32] hover:text-[#2E7D32] transition-all disabled:opacity-30">
-                      <ChevronRight size={16} />
+                    <button onClick={() => scrollSection(section.key, 'right')}
+                      className="w-9 h-9 rounded-full border border-[#E4E4E4] bg-white flex items-center justify-center text-[#999] transition-all hover:border-[#1A1A1A] hover:text-[#1A1A1A]">
+                      <ChevronRight size={15} />
                     </button>
-                    <Link to="/shop" className="ml-1 text-[#2E7D32] font-bold text-[13px] hover:underline flex items-center gap-1">
-                      Ver todos os produtos <ArrowRight size={13} />
-                    </Link>
                   </div>
                 </div>
 
-                {/* Cards grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
-                  {visibleProd.map(product => {
+                {/* Horizontal scroll carousel */}
+                <div
+                  ref={el => { if (el) sectionRefs.current.set(section.key, el); }}
+                  className="flex gap-5 overflow-x-auto pb-3"
+                  style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                >
+                  {section.items.map(({ product, seller }) => {
                     const trans = translatedProducts[product.id] || { name: product.name, desc: product.description };
-                    const group = producerGroups.find(g => g.products.some(p => p.id === product.id));
+                    const badge = getEntityBadge(seller);
+                    const entityName = seller
+                      ? (seller.entityName || seller.fullName || '')
+                      : '';
                     return (
-                      <div key={product.id} className="group/card bg-white rounded-2xl overflow-hidden border border-[#EBEBEB] hover:shadow-[0_12px_36px_rgba(0,0,0,0.10)] hover:-translate-y-1 transition-all duration-300 flex flex-col">
-                        <Link to={`/product/${product.id}`} className="block relative overflow-hidden bg-[#F5F5F0]" style={{ height: '180px' }}>
-                          <img src={product.images[0]} alt={trans.name}
-                            className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-500"
-                            onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }} />
+                      <div key={product.id}
+                        className="group/card flex-shrink-0 bg-white rounded-2xl overflow-hidden border border-[#EDEDE9] hover:shadow-[0_12px_40px_rgba(0,0,0,0.10)] hover:-translate-y-1 transition-all duration-300 flex flex-col"
+                        style={{ width: '232px' }}>
+
+                        {/* Image */}
+                        <Link to={`/product/${product.id}`} className="block relative overflow-hidden bg-[#F4F4F0]"
+                          style={{ aspectRatio: '4/3' }}>
+                          <img
+                            src={product.images?.[0] || ''}
+                            alt={trans.name}
+                            className="w-full h-full object-cover group-hover/card:scale-104 transition-transform duration-500"
+                            onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }}
+                          />
+                          {/* Category chip top-left */}
                           <div className="absolute top-2.5 left-2.5">
-                            <span className="text-[9px] font-black px-2.5 py-1 rounded-full bg-white/92 backdrop-blur-sm text-[#2E7D32] border border-[#E8F5E9] uppercase tracking-wide">
-                              {CERT_LABELS[product.categoryId] || 'Verificado'}
+                            <span className="text-[9px] font-bold px-2 py-1 rounded-full bg-white/92 backdrop-blur-sm text-[#333] uppercase tracking-wider">
+                              {translatedCategories[product.categoryId] || 'Produto'}
                             </span>
                           </div>
                           {product.stock <= 0 && (
                             <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                              <span className="bg-red-600 text-white text-[9px] font-bold px-2.5 py-1 rounded-full">Esgotado</span>
+                              <span className="bg-red-600 text-white text-[9px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wide">Esgotado</span>
                             </div>
                           )}
                         </Link>
+
+                        {/* Card body */}
                         <div className="p-4 flex flex-col flex-grow">
-                          <p className="text-[#2E7D32] text-[9px] font-black uppercase tracking-[0.16em] mb-1">
-                            {translatedCategories[product.categoryId] || 'Produto'}
-                          </p>
-                          <Link to={`/product/${product.id}`}>
-                            <h4 className="font-poppins font-bold text-[#1C1C1C] text-[13px] leading-snug mb-0.5 group-hover/card:text-[#2E7D32] transition-colors line-clamp-2">{trans.name}</h4>
-                          </Link>
-                          <p className="text-[#AAAAAA] text-[10px] mb-3">
-                            {group ? group.name : 'AgroSuste Market'}{group?.province ? ` · ${group.province}` : ''}
-                          </p>
-                          <div className="flex items-center justify-between mt-auto">
-                            <span className="font-poppins font-bold text-[#1C1C1C] text-[15px]">
-                              {product.price.toLocaleString()} <span className="text-[10px] font-medium text-[#AAAAAA]">MZN</span>
+
+                          {/* Entity badge + name */}
+                          <div className="flex items-start gap-2 mb-2.5">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap flex-shrink-0"
+                              style={{ background: badge.bg, color: badge.color }}>
+                              {badge.label}
                             </span>
-                            <button onClick={e => { e.preventDefault(); addToCart(product); }} disabled={product.stock <= 0}
-                              className="w-8 h-8 rounded-full bg-[#E8F5E9] hover:bg-[#2E7D32] text-[#2E7D32] hover:text-white flex items-center justify-center transition-all disabled:opacity-30">
-                              <ShoppingCart size={13} />
+                          </div>
+                          {entityName && (
+                            <p className="text-[11px] text-[#999] font-medium leading-tight mb-2 line-clamp-1">{entityName}</p>
+                          )}
+
+                          {/* Product name */}
+                          <Link to={`/product/${product.id}`}>
+                            <h4 className="font-poppins font-bold text-[#1A1A1A] text-[13px] leading-snug group-hover/card:text-[#2E7D32] transition-colors line-clamp-2 mb-1">
+                              {trans.name}
+                            </h4>
+                          </Link>
+
+                          {/* Price + cart */}
+                          <div className="flex items-center justify-between mt-auto pt-3">
+                            <div>
+                              <span className="font-poppins font-bold text-[#2E7D32] text-[17px] leading-none">
+                                {product.price.toLocaleString('pt-MZ')}
+                              </span>
+                              <span className="text-[10px] font-medium text-[#BBBBBB] ml-1">MZN / {product.unit}</span>
+                            </div>
+                            <button
+                              onClick={e => { e.preventDefault(); addToCart(product); }}
+                              disabled={product.stock <= 0}
+                              className="w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-90 disabled:opacity-30"
+                              style={{ background: '#1A1A1A' }}
+                              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = '#2E7D32'; }}
+                              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = '#1A1A1A'; }}
+                            >
+                              <ShoppingCart size={13} className="text-white" />
                             </button>
                           </div>
                         </div>
@@ -356,189 +396,10 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
                   })}
                 </div>
 
-                {/* Dots */}
-                {totalPages > 1 && (
-                  <div className="flex justify-center gap-2 mt-8">
-                    {Array.from({ length: totalPages }).map((_, i) => (
-                      <button key={i} onClick={() => setProdPage(i)}
-                        className="rounded-full transition-all duration-300"
-                        style={{ width: prodPage === i ? '28px' : '8px', height: '8px', background: prodPage === i ? '#2E7D32' : '#D0D0D0' }} />
-                    ))}
-                  </div>
-                )}
               </div>
-            );
-          })()}
-
-          {/* ──────────────────────────────────────────────────────────── */}
-          {/* LOGISTICS BANNER                                             */}
-          {/* ──────────────────────────────────────────────────────────── */}
-          <div className="mb-20 rounded-3xl overflow-hidden" style={{ background: 'linear-gradient(135deg, #1B5E20 0%, #2E7D32 55%, #33691E 100%)', minHeight: '200px' }}>
-            <div className="flex flex-col md:flex-row">
-              <div className="p-8 md:p-12 flex-1 flex flex-col justify-center">
-                <p className="text-[#A5D6A7] text-[10px] font-black uppercase tracking-[0.22em] mb-3">Serviços de Logística</p>
-                <h3 className="font-poppins font-bold text-white mb-3" style={{ fontSize: 'clamp(20px, 2.4vw, 32px)', lineHeight: 1.2 }}>
-                  AgroTrans: Entregas<br />Carbono Zero
-                </h3>
-                <p className="text-white/60 text-[14px] leading-relaxed mb-6 max-w-sm">
-                  Soluções de transporte refrigerado com frota eléctrica para garantir a frescura dos seus produtos do campo até à mesa, sem impactar o planeta.
-                </p>
-                <div className="flex gap-6 mb-7">
-                  {[['100% Eléctrico', '⚡'], ['Climatizado', '❄️']].map(([label, icon]) => (
-                    <div key={label} className="flex items-center gap-2">
-                      <span className="text-[16px]">{icon}</span>
-                      <span className="text-white/80 text-[12px] font-semibold">{label}</span>
-                    </div>
-                  ))}
-                </div>
-                <Link to="/auth?role=transportador"
-                  className="self-start inline-flex items-center gap-2 px-5 py-3 rounded-xl text-[13px] font-bold text-[#1B5E20] hover:scale-105 transition-transform"
-                  style={{ background: 'white' }}>
-                  Agendar Coleta <ArrowRight size={14} />
-                </Link>
-              </div>
-              <div className="hidden md:block flex-1 relative overflow-hidden" style={{ minHeight: '220px' }}>
-                <img src="https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&q=80&w=800"
-                  alt="Logística agrícola"
-                  className="absolute inset-0 w-full h-full object-cover opacity-50 mix-blend-luminosity" />
-                <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, #2E7D32 0%, transparent 50%)' }} />
-              </div>
-            </div>
+            ))}
           </div>
 
-          {/* ──────────────────────────────────────────────────────────── */}
-          {/* SECTION 2 — Organizações e ONGs                             */}
-          {/* ──────────────────────────────────────────────────────────── */}
-          {flatOngProducts.length > 0 && (() => {
-            const totalPagesOng = Math.ceil(flatOngProducts.length / 2);
-            return (
-              <div className="mb-20">
-                <div className="flex items-end justify-between mb-8">
-                  <div>
-                    <p className="text-[#E65100] text-[11px] font-bold uppercase tracking-[0.22em] mb-2">Impacto Social</p>
-                    <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(22px, 2.4vw, 34px)' }}>Organizações e ONGs</h2>
-                    <p className="text-[#888] text-[13px] mt-1">Sementes crioulas e projectos de impacto comunitário.</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => setOngPage(p => Math.max(0, p - 1))} disabled={ongPage === 0}
-                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#E65100] transition-all disabled:opacity-30">
-                      <ChevronLeft size={16} />
-                    </button>
-                    <button onClick={() => setOngPage(p => Math.min(totalPagesOng - 1, p + 1))} disabled={ongPage >= totalPagesOng - 1}
-                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#E65100] transition-all disabled:opacity-30">
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  {visibleOng.map(product => {
-                    const trans = translatedProducts[product.id] || { name: product.name, desc: product.description };
-                    return (
-                      <div key={product.id} className="group/card bg-white rounded-2xl border border-[#FFE0B2] p-5 flex items-center gap-5 hover:shadow-[0_8px_28px_rgba(230,81,0,0.09)] hover:-translate-y-0.5 transition-all duration-300">
-                        <div className="w-14 h-14 rounded-xl bg-[#FFF3E0] border border-[#FFE0B2] flex items-center justify-center flex-shrink-0 text-2xl">
-                          {product.images[0]
-                            ? <img src={product.images[0]} alt="" className="w-full h-full object-cover rounded-xl" onError={e => { e.currentTarget.style.display = 'none'; }} />
-                            : '🌱'
-                          }
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <Link to={`/product/${product.id}`}>
-                            <h4 className="font-poppins font-bold text-[#1C1C1C] text-[14px] mb-1 group-hover/card:text-[#E65100] transition-colors line-clamp-1">{trans.name}</h4>
-                          </Link>
-                          <p className="text-[#888] text-[12px] line-clamp-2 leading-relaxed">{trans.desc || 'Produto de impacto comunitário'}</p>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <p className="font-poppins font-bold text-[#E65100] text-[15px]">{product.price.toLocaleString()}</p>
-                          <p className="text-[#AAAAAA] text-[9px] mb-2">MZN</p>
-                          <button onClick={() => addToCart(product)} disabled={product.stock <= 0}
-                            className="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-[#E65100] text-[#E65100] hover:bg-[#FFF3E0] transition-colors disabled:opacity-30">
-                            Contribuir
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                {totalPagesOng > 1 && (
-                  <div className="flex justify-center gap-2 mt-6">
-                    {Array.from({ length: totalPagesOng }).map((_, i) => (
-                      <button key={i} onClick={() => setOngPage(i)}
-                        className="rounded-full transition-all duration-300"
-                        style={{ width: ongPage === i ? '28px' : '8px', height: '8px', background: ongPage === i ? '#E65100' : '#D0D0D0' }} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* ──────────────────────────────────────────────────────────── */}
-          {/* SECTION 3 — Vendedores Locais                               */}
-          {/* ──────────────────────────────────────────────────────────── */}
-          {flatSellerProducts.length > 0 && (() => {
-            const totalPagesSell = Math.ceil(flatSellerProducts.length / 3);
-            return (
-              <div className="mb-8">
-                <div className="flex items-end justify-between mb-8">
-                  <div>
-                    <p className="text-[#6A1B9A] text-[11px] font-bold uppercase tracking-[0.22em] mb-2">Mercado Central</p>
-                    <h2 className="font-poppins font-bold text-[#1C1C1C]" style={{ fontSize: 'clamp(22px, 2.4vw, 34px)' }}>Vendedores Locais</h2>
-                    <p className="text-[#888] text-[13px] mt-1">O melhor da curadoria artesanal da nossa região.</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => setSellerPage(p => Math.max(0, p - 1))} disabled={sellerPage === 0}
-                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#6A1B9A] transition-all disabled:opacity-30">
-                      <ChevronLeft size={16} />
-                    </button>
-                    <button onClick={() => setSellerPage(p => Math.min(totalPagesSell - 1, p + 1))} disabled={sellerPage >= totalPagesSell - 1}
-                      className="w-10 h-10 rounded-full border border-[#E0E0E0] bg-white flex items-center justify-center hover:border-[#6A1B9A] transition-all disabled:opacity-30">
-                      <ChevronRight size={16} />
-                    </button>
-                    <Link to="/shop" className="ml-1 text-[#6A1B9A] font-bold text-[13px] hover:underline flex items-center gap-1">
-                      Ver todos os artesãos <ArrowRight size={13} />
-                    </Link>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                  {visibleSell.map(product => {
-                    const trans = translatedProducts[product.id] || { name: product.name, desc: product.description };
-                    const group = sellerGroups.find(g => g.products.some(p => p.id === product.id));
-                    return (
-                      <div key={product.id} className="group/card bg-white rounded-2xl overflow-hidden border border-[#E8E0F0] hover:shadow-[0_12px_36px_rgba(106,27,154,0.10)] hover:-translate-y-1 transition-all duration-300">
-                        <Link to={`/product/${product.id}`} className="block relative overflow-hidden" style={{ height: '200px', background: '#F3E5F5' }}>
-                          <img src={product.images[0]} alt={trans.name}
-                            className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-500"
-                            onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&q=80'; }} />
-                        </Link>
-                        <div className="p-4">
-                          <Link to={`/product/${product.id}`}>
-                            <h4 className="font-poppins font-bold text-[#1C1C1C] text-[14px] mb-0.5 group-hover/card:text-[#6A1B9A] transition-colors line-clamp-1">{trans.name}</h4>
-                          </Link>
-                          <p className="text-[#AAAAAA] text-[11px] mb-3">{group?.name || 'Vendedor Local'}</p>
-                          <div className="flex items-center justify-between">
-                            <span className="font-poppins font-bold text-[#6A1B9A] text-[15px]">{product.price.toLocaleString()} <span className="text-[10px] font-medium text-[#AAAAAA]">MZN</span></span>
-                            <button onClick={e => { e.preventDefault(); addToCart(product); }} disabled={product.stock <= 0}
-                              className="w-8 h-8 rounded-full bg-[#F3E5F5] hover:bg-[#6A1B9A] text-[#6A1B9A] hover:text-white flex items-center justify-center transition-all disabled:opacity-30">
-                              <Plus size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                {totalPagesSell > 1 && (
-                  <div className="flex justify-center gap-2 mt-6">
-                    {Array.from({ length: totalPagesSell }).map((_, i) => (
-                      <button key={i} onClick={() => setSellerPage(i)}
-                        className="rounded-full transition-all duration-300"
-                        style={{ width: sellerPage === i ? '28px' : '8px', height: '8px', background: sellerPage === i ? '#6A1B9A' : '#D0D0D0' }} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
         </div>
       </section>
 
