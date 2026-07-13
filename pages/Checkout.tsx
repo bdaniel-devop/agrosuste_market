@@ -3,11 +3,12 @@ import React, { useState, useEffect } from 'react';
 import { User, CartItem, PaymentMethod, Order, OrderStatus, DeliveryStatus, DeliveryRequest, UserRole } from '../types';
 import { PLATFORM_COMMISSION_RATE } from '../constants';
 import { Link } from 'react-router-dom';
-import { PaysGatorService } from '../lib/paysgator';
+import { PaymentOrchestrator } from '../lib/payment-orchestrator';
 import { useLanguage } from '../LanguageContext';
 import MapLocationPicker from '../components/MapLocationPicker';
 import { mockDb } from '../lib/mock_db';
-import { ShoppingBag, Truck, CreditCard, Smartphone, ArrowLeft, ArrowRight, ShieldCheck, CheckCircle2, X } from 'lucide-react';
+import { ShoppingBag, Truck, CreditCard, Smartphone, ArrowLeft, ArrowRight, ShieldCheck, CheckCircle2, X, FileText, Download } from 'lucide-react';
+import { generateInvoice, generateQuote } from '../lib/pdf-generator';
 
 interface CheckoutProps {
   cart: CartItem[];
@@ -105,8 +106,11 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
   const [cardCvv, setCardCvv] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  const [paymentId, setPaymentId] = useState<string | null>(null);
   const [needsDelivery, setNeedsDelivery] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState<{ lat?: number; lng?: number; address: string }>({ address: '' });
+  const [lastOrder, setLastOrder] = useState<Order | null>(null);
 
   const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const commission = total * PLATFORM_COMMISSION_RATE;
@@ -114,9 +118,32 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
 
   useEffect(() => {
     if (step !== 'waiting_pin') return;
-    const id = window.setInterval(() => setElapsedTime(t => t + 1), 1000);
-    return () => clearInterval(id);
-  }, [step]);
+
+    // Polling do estado do pagamento a cada 4 segundos
+    const pollId = paymentId ? window.setInterval(async () => {
+      const status = await PaymentOrchestrator.getTransactionStatus(paymentId, 'paysuite');
+      if (status.status === 'completed') {
+        clearInterval(pollId);
+        handleSimulatePinSuccess();
+      }
+    }, 15000) : undefined;
+
+    // Contador + timeout de 10 minutos (pagamento via link externo)
+    const timerId = window.setInterval(() => {
+      setElapsedTime(t => {
+        if (t >= 599) {
+          clearInterval(timerId);
+          if (pollId) clearInterval(pollId);
+          setErrorMessage('Tempo limite atingido (10 min). Tente novamente.');
+          setStep('payment');
+          return 0;
+        }
+        return t + 1;
+      });
+    }, 1000);
+
+    return () => { clearInterval(timerId); if (pollId) clearInterval(pollId); };
+  }, [step, paymentId]);
 
   const handleStartPayment = async () => {
     if (method === PaymentMethod.BANK_LOCAL) {
@@ -129,23 +156,27 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
       if (method === PaymentMethod.EMOLA && !/^(86|87)/.test(phoneNumber)) { alert(t('checkout_err_emola')); return; }
     }
     setErrorMessage('');
+    setCheckoutUrl(null);
+    setPaymentId(null);
     setStep('waiting_pin');
     setElapsedTime(0);
-    const shortReference = `AS-${Math.floor(100000000 + Math.random() * 900000000)}`;
-    const response = await PaysGatorService.initiateTransaction({
+    const shortReference = `AS${Math.floor(100000000 + Math.random() * 900000000)}`;
+    const response = await PaymentOrchestrator.initiateTransaction({
       method: method === PaymentMethod.BANK_LOCAL ? 'bank_local' : method === PaymentMethod.EMOLA ? 'emola' : 'mpesa',
       amount: total,
       phoneNumber,
       reference: shortReference,
     });
-    // Só reverter se ainda estiver em waiting_pin — evita sobrescrever 'success' se o utilizador já confirmou
-    if (!response.success) { setErrorMessage(response.message); setStep(s => s === 'waiting_pin' ? 'payment' : s); }
-  };
-
-  const handleSimulatePayment = () => {
-    setErrorMessage('');
-    setStep('waiting_pin');
-    setElapsedTime(0);
+    if (response.success) {
+      if (response.transactionId) setPaymentId(response.transactionId);
+      if ((response as any).checkoutUrl) {
+        setCheckoutUrl((response as any).checkoutUrl);
+        window.open((response as any).checkoutUrl, '_blank');
+      }
+    } else {
+      setErrorMessage(response.message);
+      setStep(s => s === 'waiting_pin' ? 'payment' : s);
+    }
   };
 
   const handleSimulatePinSuccess = () => {
@@ -168,6 +199,7 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
     const existing: Order[] = JSON.parse(localStorage.getItem('agro_suste_orders') || '[]');
     existing.push(newOrder);
     localStorage.setItem('agro_suste_orders', JSON.stringify(existing));
+    setLastOrder(newOrder);
 
     if (needsDelivery) {
       const producerId = cart[0].producerId;
@@ -328,7 +360,13 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
                   </button>
                 }
               />
-              <Link to="/shop" className="flex items-center justify-center gap-1.5 mt-3 text-[12px] text-[#9A9A9A] font-medium hover:text-[#2E7D32] transition-colors">
+              <button
+                onClick={() => generateQuote(cart, user, total, commission)}
+                className="w-full flex items-center justify-center gap-2 mt-3 py-2.5 rounded-xl border border-[#C8E6C9] text-[#2E7D32] font-semibold text-[13px] hover:bg-[#F3FAF3] transition-all"
+              >
+                <FileText size={14} /> Baixar Cotação (PDF)
+              </button>
+              <Link to="/shop" className="flex items-center justify-center gap-1.5 mt-2 text-[12px] text-[#9A9A9A] font-medium hover:text-[#2E7D32] transition-colors">
                 <ArrowLeft size={13} /> Continuar a comprar
               </Link>
             </div>
@@ -458,13 +496,6 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
                   </div>
                 )}
 
-                {/* Simulate test button */}
-                <button
-                  onClick={handleSimulatePayment}
-                  className="w-full mt-5 py-2.5 border border-dashed border-[#C8E6C9] text-[#2E7D32] rounded-xl font-bold text-[11px] hover:bg-[#F3FAF3] transition-all uppercase tracking-widest"
-                >
-                  🛠️ Simular Pagamento (Apenas Teste)
-                </button>
               </div>
 
             </div>
@@ -503,8 +534,26 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
                 <div className="absolute inset-0 flex items-center justify-center text-3xl">📱</div>
               </div>
 
-              <h3 className="font-poppins font-bold text-[#1C1C1C] text-2xl mb-2">{t('checkout_waiting_pin_title')}</h3>
-              <p className="text-[#2E7D32] font-semibold text-[12px] animate-pulse mb-8">{t('checkout_waiting_pin_subtitle')}</p>
+              <h3 className="font-poppins font-bold text-[#1C1C1C] text-2xl mb-2">
+                {checkoutUrl ? 'Conclua o pagamento' : t('checkout_waiting_pin_title')}
+              </h3>
+              <p className="text-[#2E7D32] font-semibold text-[12px] animate-pulse mb-4">
+                {checkoutUrl ? 'Uma página de pagamento foi aberta numa nova aba.' : t('checkout_waiting_pin_subtitle')}
+              </p>
+              {checkoutUrl && (
+                <div className="mb-6 space-y-3">
+                  <p className="text-[13px] text-[#6D6D6D]">Se a página não abriu, clique no botão abaixo:</p>
+                  <a
+                    href={checkoutUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-[14px] text-white transition-all active:scale-95"
+                    style={{ background: 'linear-gradient(135deg,#2E7D32,#1B5E20)' }}
+                  >
+                    Abrir página de pagamento →
+                  </a>
+                </div>
+              )}
 
               <div className="bg-[#1C1C1C] text-white rounded-2xl p-6 text-left space-y-4 mb-8">
                 <div className="flex justify-between text-[12px] pb-3 border-b border-white/10">
@@ -521,13 +570,9 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
               </div>
 
               <div className="pt-6 border-t border-[#F0F0F0]">
-                <p className="text-[12px] text-[#9A9A9A] mb-4">{t('checkout_simulate_pin_desc')}</p>
-                <button
-                  onClick={handleSimulatePinSuccess}
-                  className="w-full py-4 border-2 border-[#2E7D32] text-[#2E7D32] rounded-2xl font-poppins font-bold text-[14px] hover:bg-[#F3FAF3] transition-all active:scale-[0.98]"
-                >
-                  {t('checkout_simulate_pin_btn')}
-                </button>
+                <p className="text-[12px] text-[#9A9A9A]">
+                  O pagamento é confirmado automaticamente após aprovação no seu telemóvel.
+                </p>
               </div>
             </div>
           </div>
@@ -546,6 +591,14 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
               <p className="text-[#6D6D6D] text-[14px] leading-relaxed mb-8 max-w-sm mx-auto">
                 {t('checkout_success_desc')}
               </p>
+              {lastOrder && (
+                <button
+                  onClick={() => generateInvoice(lastOrder)}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-poppins font-bold text-[14px] text-[#2E7D32] border-2 border-[#2E7D32] hover:bg-[#F3FAF3] transition-all mb-3"
+                >
+                  <Download size={16} /> Baixar Fatura (PDF)
+                </button>
+              )}
               <div className="flex flex-col sm:flex-row gap-3">
                 <Link
                   to="/shop"

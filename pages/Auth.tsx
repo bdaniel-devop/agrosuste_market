@@ -63,6 +63,7 @@ const Auth: React.FC = () => {
   const [step, setStep] = useState(1);
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const pwdRules = {
     length: password.length >= 6,
@@ -80,8 +81,17 @@ const Auth: React.FC = () => {
         setError(t('auth_err_required'));
         return false;
       }
+      if (!phone || phone.length < phoneMeta.minLength) {
+        setError('O número de celular é obrigatório.');
+        return false;
+      }
       if (!pwdValid) {
         setError(t('auth_err_pwd_rules'));
+        return false;
+      }
+    } else if (currentStep === 3) {
+      if (!acceptedTerms) {
+        setError('Deve aceitar os Termos de Uso e a Política de Privacidade para continuar.');
         return false;
       }
     } else if (currentStep === 2) {
@@ -196,6 +206,7 @@ const Auth: React.FC = () => {
     setPartnerLogo('');
     setPartnerLocation('');
     setSelectedCategories([]);
+    setAcceptedTerms(false);
     setError(null);
   };
 
@@ -621,6 +632,16 @@ const Auth: React.FC = () => {
                     <label className="auth-floating-label">{t('auth_email')}</label>
                   </div>
                   <div className="relative">
+                    <div className="flex gap-2 items-center">
+                      <span className="bg-[#F3F8F3] border border-[#E8E8E8] px-4 rounded-[10px] flex items-center text-[14px] font-semibold text-[#2E7D32] h-[48px] shrink-0">{phoneMeta.prefix}</span>
+                      <div className="relative flex-1">
+                        <input className="auth-input peer" placeholder=" " value={phone} onChange={e => handlePhoneInput(e.target.value, setPhone, 'personal')} />
+                        <label className="auth-floating-label">Número de Celular</label>
+                      </div>
+                    </div>
+                    {phoneWarning.personal && <span className="text-red-500 font-medium text-[11px] mt-1.5 block animate-in fade-in">{phoneWarning.personal}</span>}
+                  </div>
+                  <div className="relative">
                     <input type={showPassword ? "text" : "password"} required className={`auth-input peer pr-12 ${password && !pwdValid ? 'border-amber-300' : password && pwdValid ? 'border-green-400' : ''}`} placeholder=" " value={password} onChange={e => setPassword(e.target.value)} />
                     <label className="auth-floating-label">{t('auth_password')}</label>
                     <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#2E7D32] transition-transform active:scale-95">
@@ -725,24 +746,13 @@ const Auth: React.FC = () => {
 
               {step === 3 && (
                 <div className="space-y-6 w-full animate-in fade-in slide-in-from-right-4 duration-500 overflow-y-auto hidden-scroll pr-2">
-                  <div className="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="relative">
-                      <div className="flex gap-2 items-center">
-                        <span className="bg-[#FAFAFA] border border-transparent px-4 rounded-[10px] flex items-center text-[14px] font-medium text-[#2E7D32] h-[48px]">{phoneMeta.prefix}</span>
-                        <div className="relative flex-1">
-                          <input className="auth-input peer" placeholder=" " value={phone} onChange={e => handlePhoneInput(e.target.value, setPhone, 'personal')} />
-                          <label className="auth-floating-label">{t('auth_phone_personal')}</label>
-                        </div>
-                      </div>
-                      {phoneWarning.personal && <span className="text-red-500 font-medium text-[11px] mt-2 block animate-in fade-in">{phoneWarning.personal}</span>}
-                    </div>
-
+                  <div className="col-span-1 md:col-span-2 grid grid-cols-1 gap-5">
                     <div className="relative">
                       <div className="flex gap-2 items-center">
                         <span className="bg-[#FAFAFA] border border-transparent px-4 rounded-[10px] flex items-center text-[14px] font-medium text-[#2E7D32] h-[48px]">{phoneMeta.prefix}</span>
                         <div className="relative flex-1">
                           <input className="auth-input peer" placeholder=" " value={commPhone} onChange={e => handlePhoneInput(e.target.value, setCommPhone, 'comm')} />
-                          <label className="auth-floating-label">{t('auth_phone_comm')}</label>
+                          <label className="auth-floating-label">{t('auth_phone_comm')} (Opcional)</label>
                         </div>
                       </div>
                       {phoneWarning.comm && <span className="text-red-500 font-medium text-[11px] mt-2 block animate-in fade-in">{phoneWarning.comm}</span>}
@@ -900,6 +910,31 @@ const Auth: React.FC = () => {
                 </div>
               )}
 
+              {/* Termos de uso — visível apenas no Step 3 */}
+              {step === 3 && (
+                <div className="border border-gray-100 bg-[#FAFAFA] rounded-xl p-4 mt-2">
+                  <label className="flex items-start gap-3 cursor-pointer group">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={e => setAcceptedTerms(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#2E7D32] cursor-pointer shrink-0"
+                    />
+                    <span className="text-[13px] text-[#4A4A4A] font-inter leading-relaxed">
+                      Li e aceito os{' '}
+                      <a href="/#/termos-de-uso" target="_blank" rel="noopener noreferrer" className="text-[#2E7D32] font-semibold hover:underline">
+                        Termos de Uso
+                      </a>{' '}
+                      e a{' '}
+                      <a href="/#/politica-de-privacidade" target="_blank" rel="noopener noreferrer" className="text-[#2E7D32] font-semibold hover:underline">
+                        Política de Privacidade
+                      </a>{' '}
+                      da plataforma AgroSuste, incluindo as condições de tratamento dos meus dados pessoais.
+                    </span>
+                  </label>
+                </div>
+              )}
+
               {/* Botões do Signup */}
               <div className="flex items-center gap-4 border-t border-gray-50 pt-8 mt-10 bg-white z-10 w-full relative">
                 {step > 1 && (
@@ -918,7 +953,7 @@ const Auth: React.FC = () => {
                     <ArrowRight size={20} className="transition-transform duration-300 group-hover:translate-x-1 ml-2" />
                   </button>
                 ) : (
-                  <button type="submit" disabled={loading} className="btn-primary w-full shadow-[0_4px_14px_rgba(27,94,32,0.25)] group py-3">
+                  <button type="submit" disabled={loading || !acceptedTerms} className="btn-primary w-full shadow-[0_4px_14px_rgba(27,94,32,0.25)] group py-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none">
                     {loading ? t('auth_processing_login') : t('auth_confirm_register')}
                     {!loading && <ArrowRight size={20} className="transition-transform duration-300 group-hover:translate-x-1 ml-2" />}
                   </button>

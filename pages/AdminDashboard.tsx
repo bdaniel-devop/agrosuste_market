@@ -6,7 +6,7 @@ import { MOZ_GEOGRAPHY, PLATFORM_COMMISSION_RATE, CATEGORIES } from '../constant
 import { mockDb } from '../lib/mock_db';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers, Globe, Upload, Building2, Menu, Pencil } from 'lucide-react';
+import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers, Globe, Upload, Building2, Menu, Pencil, Download, Calendar } from 'lucide-react';
 import { useLanguage } from '../LanguageContext';
 import Logo from '../components/Logo';
 import NotificationBell from '../components/NotificationBell';
@@ -66,6 +66,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
   const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
   const [filterYear, setFilterYear] = useState(new Date().getFullYear());
   const [reportType, setReportType] = useState<'general' | 'weekly' | 'monthly'>('general');
+  const [auditPeriod, setAuditPeriod] = useState<'today' | 'week' | 'month' | 'custom'>('month');
+  const [auditFrom, setAuditFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
+  const [auditTo, setAuditTo] = useState(() => new Date().toISOString().slice(0, 10));
 
   const isAuthorized = user && [UserRole.ADMIN, UserRole.STRATEGIC_PARTNER].includes(user.role as UserRole);
   const isAdmin = user && user.role === UserRole.ADMIN;
@@ -765,6 +768,119 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
   });
   const totalPlatformCommission = orders.reduce((s, o) => s + (o.total * PLATFORM_COMMISSION_RATE), 0);
 
+  const applyAuditPeriod = (period: 'today' | 'week' | 'month' | 'custom') => {
+    setAuditPeriod(period);
+    const now = new Date();
+    if (period === 'today') {
+      const today = now.toISOString().slice(0, 10);
+      setAuditFrom(today); setAuditTo(today);
+    } else if (period === 'week') {
+      const from = new Date(now); from.setDate(now.getDate() - 6);
+      setAuditFrom(from.toISOString().slice(0, 10)); setAuditTo(now.toISOString().slice(0, 10));
+    } else if (period === 'month') {
+      const from = new Date(now.getFullYear(), now.getMonth(), 1);
+      setAuditFrom(from.toISOString().slice(0, 10)); setAuditTo(now.toISOString().slice(0, 10));
+    }
+  };
+
+  const auditOrders = orders.filter(o => {
+    const d = new Date(o.createdAt);
+    return d >= new Date(auditFrom + 'T00:00:00') && d <= new Date(auditTo + 'T23:59:59');
+  });
+  const auditTotal = auditOrders.reduce((s, o) => s + o.total, 0);
+  const auditCommission = auditOrders.reduce((s, o) => s + (o.commission || o.total * PLATFORM_COMMISSION_RATE), 0);
+
+  const dailyMap = new Map<string, { count: number; total: number; commission: number }>();
+  auditOrders.forEach(o => {
+    const day = o.createdAt.slice(0, 10);
+    const e = dailyMap.get(day) || { count: 0, total: 0, commission: 0 };
+    dailyMap.set(day, { count: e.count + 1, total: e.total + o.total, commission: e.commission + (o.commission || o.total * PLATFORM_COMMISSION_RATE) });
+  });
+  const dailyRows = Array.from(dailyMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+
+  const producerMap = new Map<string, { name: string; units: number; total: number; commission: number }>();
+  auditOrders.forEach(o => {
+    o.items.forEach(item => {
+      const pid = item.producerId || 'unknown';
+      const e = producerMap.get(pid) || { name: item.producerName || 'Produtor', units: 0, total: 0, commission: 0 };
+      const itemTotal = item.price * item.quantity;
+      producerMap.set(pid, { name: e.name, units: e.units + item.quantity, total: e.total + itemTotal, commission: e.commission + itemTotal * PLATFORM_COMMISSION_RATE });
+    });
+  });
+  const producerRows = Array.from(producerMap.values()).sort((a, b) => b.total - a.total);
+
+  const generateAuditPDF = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    const GREEN_C: [number, number, number] = [46, 125, 50];
+
+    doc.setFillColor(...GREEN_C);
+    doc.rect(0, 0, W, 36, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(20);
+    doc.text('Agro-Suste', 14, 15);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+    doc.text('Relatório Financeiro / Auditoria', 14, 21);
+    doc.text(`Período: ${auditFrom} a ${auditTo}`, 14, 27);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+    doc.text(`${auditOrders.length} encomendas  |  ${auditTotal.toLocaleString()} MZN  |  Comissão: ${auditCommission.toLocaleString()} MZN`, W - 14, 22, { align: 'right' });
+
+    autoTable(doc, {
+      startY: 44,
+      head: [['Data', 'Encomendas', 'Total Vendido', 'Comissão 5%', 'Líquido Produtores']],
+      body: dailyRows.map(([day, d]) => [
+        new Date(day + 'T12:00:00').toLocaleDateString('pt-MZ', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }),
+        d.count,
+        d.total.toLocaleString() + ' MZN',
+        d.commission.toLocaleString() + ' MZN',
+        (d.total - d.commission).toLocaleString() + ' MZN',
+      ]),
+      foot: [['TOTAL', auditOrders.length, auditTotal.toLocaleString() + ' MZN', auditCommission.toLocaleString() + ' MZN', (auditTotal - auditCommission).toLocaleString() + ' MZN']],
+      headStyles: { fillColor: GREEN_C, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
+      footStyles: { fillColor: [245, 245, 240], fontStyle: 'bold', fontSize: 9 },
+      styles: { fontSize: 9 },
+      margin: { left: 14, right: 14 },
+    });
+
+    const y2 = (doc as any).lastAutoTable.finalY + 10;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(28, 28, 28);
+    doc.text('Acerto por Produtor', 14, y2);
+    autoTable(doc, {
+      startY: y2 + 4,
+      head: [['Produtor', 'Unid.', 'Total Bruto', 'Comissão AgroSuste', 'A Transferir']],
+      body: producerRows.map(p => [p.name, p.units, p.total.toLocaleString() + ' MZN', p.commission.toLocaleString() + ' MZN', (p.total - p.commission).toLocaleString() + ' MZN']),
+      headStyles: { fillColor: [109, 40, 217], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
+      styles: { fontSize: 9 },
+      margin: { left: 14, right: 14 },
+    });
+
+    const y3 = (doc as any).lastAutoTable.finalY + 10;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(28, 28, 28);
+    doc.text('Detalhe de Encomendas', 14, y3);
+    autoTable(doc, {
+      startY: y3 + 4,
+      head: [['Referência', 'Data', 'Cliente', 'Produtos', 'Método', 'Total', 'Comissão']],
+      body: [...auditOrders].reverse().map(o => [
+        o.id.slice(-10),
+        new Date(o.createdAt).toLocaleDateString('pt-MZ', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+        o.buyerName,
+        o.items.map(i => `${i.quantity}× ${i.name}`).join(', '),
+        o.paymentMethod.toUpperCase(),
+        o.total.toLocaleString() + ' MZN',
+        (o.commission || o.total * PLATFORM_COMMISSION_RATE).toLocaleString() + ' MZN',
+      ]),
+      headStyles: { fillColor: [30, 30, 50], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+      styles: { fontSize: 8 },
+      columnStyles: { 3: { cellWidth: 50 } },
+      margin: { left: 14, right: 14 },
+    });
+
+    const H = doc.internal.pageSize.getHeight();
+    doc.setFontSize(7.5); doc.setTextColor(150, 150, 150); doc.setFont('helvetica', 'normal');
+    doc.text(`Gerado em ${new Date().toLocaleString('pt-MZ')} — Agro-Suste, Lda. NUIT: 401930248`, W / 2, H - 8, { align: 'center' });
+    doc.save(`AuditFinanceira_${auditFrom}_${auditTo}.pdf`);
+  };
+
   if (!isAuthorized && !loading) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center p-12 text-center gap-6">
@@ -1297,39 +1413,205 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
             </div>
           )}
 
-          {/* REPORTS */}
+          {/* REPORTS / AUDITORIA FINANCEIRA */}
           {activeTab === 'reports' && (
             <div className="space-y-6 animate-in fade-in duration-300">
-              <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm flex flex-wrap gap-4 items-end">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5 block">{t('admin_filter_province')}</label>
-                  <select value={filterProvince} onChange={e => setFilterProvince(e.target.value)} className="px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-medium bg-white">
-                    <option value="">{t('admin_pdf_all')}</option>
-                    {Object.keys(MOZ_GEOGRAPHY).map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                </div>
-                <div className="flex gap-3">
-                  <button onClick={generatePDF} className="flex items-center gap-2 bg-[#1B5E20] hover:bg-[#0D3B12] text-white px-5 py-3 rounded-xl text-sm font-bold shadow-[0_4px_12px_rgba(27,94,32,0.3)] transition-all active:scale-95">
-                    <FileText size={16} /> {t('admin_pdf_btn')}
+
+              {/* Filter bar */}
+              <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm">
+                <div className="flex flex-wrap items-end gap-4">
+                  <div>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-1.5"><Calendar size={11} /> Período</p>
+                    <div className="flex gap-2">
+                      {(['today', 'week', 'month', 'custom'] as const).map(p => (
+                        <button key={p} onClick={() => applyAuditPeriod(p)}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold transition-all ${auditPeriod === p ? 'bg-[#1B5E20] text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                          {p === 'today' ? 'Hoje' : p === 'week' ? '7 Dias' : p === 'month' ? 'Este Mês' : 'Personalizado'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-2 items-end">
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">De</p>
+                      <input type="date" value={auditFrom} onChange={e => { setAuditFrom(e.target.value); setAuditPeriod('custom'); }}
+                        className="px-3 py-2.5 rounded-xl border border-gray-200 text-sm font-medium focus:border-[#2E7D32] outline-none" />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">Até</p>
+                      <input type="date" value={auditTo} onChange={e => { setAuditTo(e.target.value); setAuditPeriod('custom'); }}
+                        className="px-3 py-2.5 rounded-xl border border-gray-200 text-sm font-medium focus:border-[#2E7D32] outline-none" />
+                    </div>
+                  </div>
+                  <button onClick={generateAuditPDF}
+                    className="ml-auto flex items-center gap-2 bg-[#1B5E20] text-white px-5 py-3 rounded-xl text-sm font-bold shadow-[0_4px_12px_rgba(27,94,32,0.3)] hover:bg-[#0D3B12] transition-all active:scale-95">
+                    <Download size={15} /> Exportar PDF
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+
+              {/* KPI cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { label: t('admin_stats_total'), value: filteredUsers.length, icon: <Users size={20} />, gradient: 'from-blue-500 to-indigo-600' },
-                  { label: t('admin_sales_volume'), value: `${filteredOrders.reduce((s, o) => s + o.total, 0).toLocaleString()} MZN`, icon: <TrendingUp size={20} />, gradient: 'from-emerald-500 to-teal-600' },
-                  { label: t('admin_cumulative_commission'), value: `${filteredOrders.reduce((s, o) => s + (o.commission || 0), 0).toLocaleString()} MZN`, icon: <DollarSign size={20} />, gradient: 'from-purple-500 to-violet-600' },
-                ].map(s => (
-                  <div key={s.label} className={`relative overflow-hidden rounded-2xl p-6 text-white bg-gradient-to-br ${s.gradient} shadow-lg`}>
-                    <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-8 translate-x-8" />
+                  { label: 'Total Vendido', value: auditTotal.toLocaleString() + ' MZN', icon: <TrendingUp size={18} />, gradient: 'from-emerald-500 to-teal-600' },
+                  { label: 'Comissão AgroSuste (5%)', value: auditCommission.toLocaleString() + ' MZN', icon: <DollarSign size={18} />, gradient: 'from-purple-500 to-violet-600' },
+                  { label: 'Líquido para Produtores', value: (auditTotal - auditCommission).toLocaleString() + ' MZN', icon: <Users size={18} />, gradient: 'from-blue-500 to-indigo-600' },
+                  { label: 'Encomendas', value: auditOrders.length, icon: <ShoppingBag size={18} />, gradient: 'from-orange-400 to-red-500' },
+                ].map(card => (
+                  <div key={card.label} className={`relative overflow-hidden rounded-2xl p-5 text-white bg-gradient-to-br ${card.gradient} shadow-lg`}>
+                    <div className="absolute top-0 right-0 w-16 h-16 bg-white/10 rounded-full -translate-y-6 translate-x-6" />
                     <div className="relative z-10">
-                      <div className="p-2 bg-white/20 rounded-lg w-fit mb-3">{s.icon}</div>
-                      <h4 className="text-2xl font-bold">{s.value}</h4>
-                      <p className="text-white/70 text-[10px] font-bold uppercase tracking-widest mt-0.5">{s.label}</p>
+                      <div className="p-2 bg-white/20 rounded-lg w-fit mb-3">{card.icon}</div>
+                      <h4 className="text-xl font-bold leading-tight">{card.value}</h4>
+                      <p className="text-white/70 text-[10px] font-bold uppercase tracking-widest mt-1">{card.label}</p>
                     </div>
                   </div>
                 ))}
               </div>
+
+              {/* Daily breakdown */}
+              <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-50">
+                  <h3 className="font-bold text-[#1C1C1C]">Vendas por Dia</h3>
+                  <p className="text-xs text-gray-400 mt-0.5">{dailyRows.length} dias com vendas no período</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-gray-50">
+                        <th className="py-3 px-6 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Data</th>
+                        <th className="py-3 px-4 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest">Encomendas</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Vendido</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Comissão 5%</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Líquido Produtores</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50">
+                      {dailyRows.length === 0
+                        ? <tr><td colSpan={5} className="py-12 text-center text-gray-400 text-sm">Nenhuma venda no período seleccionado</td></tr>
+                        : dailyRows.map(([day, d]) => (
+                          <tr key={day} className="hover:bg-gray-50/50 transition-colors">
+                            <td className="py-3.5 px-6 font-bold text-sm text-[#1C1C1C]">
+                              {new Date(day + 'T12:00:00').toLocaleDateString('pt-MZ', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <span className="bg-gray-100 text-gray-700 font-bold text-xs px-2.5 py-1 rounded-lg">{d.count}</span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right font-bold text-[#1C1C1C] text-sm">{d.total.toLocaleString()} MZN</td>
+                            <td className="py-3.5 px-4 text-right font-semibold text-purple-600 text-sm">{d.commission.toLocaleString()} MZN</td>
+                            <td className="py-3.5 px-4 text-right font-bold text-emerald-700 text-sm">{(d.total - d.commission).toLocaleString()} MZN</td>
+                          </tr>
+                        ))
+                      }
+                    </tbody>
+                    {dailyRows.length > 0 && (
+                      <tfoot className="bg-gray-50 border-t-2 border-gray-200">
+                        <tr>
+                          <td className="py-3.5 px-6 font-black text-[11px] uppercase text-gray-500 tracking-widest">TOTAL</td>
+                          <td className="py-3.5 px-4 text-center font-bold text-[#1C1C1C]">{auditOrders.length}</td>
+                          <td className="py-3.5 px-4 text-right font-black text-[#1C1C1C]">{auditTotal.toLocaleString()} MZN</td>
+                          <td className="py-3.5 px-4 text-right font-black text-purple-700">{auditCommission.toLocaleString()} MZN</td>
+                          <td className="py-3.5 px-4 text-right font-black text-emerald-700">{(auditTotal - auditCommission).toLocaleString()} MZN</td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              </div>
+
+              {/* Producer breakdown */}
+              <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-50">
+                  <h3 className="font-bold text-[#1C1C1C]">Acerto por Produtor</h3>
+                  <p className="text-xs text-gray-400 mt-0.5">Valor líquido a transferir a cada produtor após comissão</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-gray-50">
+                        <th className="py-3 px-6 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Produtor</th>
+                        <th className="py-3 px-4 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest">Unid. Vendidas</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Bruto</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Comissão AgroSuste</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">A Transferir</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50">
+                      {producerRows.length === 0
+                        ? <tr><td colSpan={5} className="py-12 text-center text-gray-400 text-sm">Sem dados para o período</td></tr>
+                        : producerRows.map((p, i) => (
+                          <tr key={i} className="hover:bg-gray-50/50 transition-colors">
+                            <td className="py-3.5 px-6">
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 bg-emerald-50 rounded-xl flex items-center justify-center font-bold text-emerald-700 text-sm flex-shrink-0">{p.name[0]}</div>
+                                <span className="font-bold text-sm text-[#1C1C1C]">{p.name}</span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-center font-semibold text-gray-600 text-sm">{p.units}</td>
+                            <td className="py-3.5 px-4 text-right font-bold text-[#1C1C1C] text-sm">{p.total.toLocaleString()} MZN</td>
+                            <td className="py-3.5 px-4 text-right font-semibold text-purple-600 text-sm">− {p.commission.toLocaleString()} MZN</td>
+                            <td className="py-3.5 px-4 text-right">
+                              <span className="bg-emerald-50 text-emerald-800 font-black text-sm px-3 py-1.5 rounded-xl inline-block">{(p.total - p.commission).toLocaleString()} MZN</span>
+                            </td>
+                          </tr>
+                        ))
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Order detail */}
+              <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-50">
+                  <h3 className="font-bold text-[#1C1C1C]">Detalhe das Encomendas</h3>
+                  <p className="text-xs text-gray-400 mt-0.5">Registo completo para auditoria — {auditOrders.length} encomendas</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="bg-gray-50">
+                        <th className="py-3 px-6 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Referência</th>
+                        <th className="py-3 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Data / Hora</th>
+                        <th className="py-3 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Cliente</th>
+                        <th className="py-3 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Produtos</th>
+                        <th className="py-3 px-4 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest">Método</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total</th>
+                        <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Comissão</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50">
+                      {auditOrders.length === 0
+                        ? <tr><td colSpan={7} className="py-12 text-center text-gray-400 text-sm">Nenhuma encomenda no período</td></tr>
+                        : [...auditOrders].reverse().map((o, i) => (
+                          <tr key={i} className="hover:bg-gray-50/50 transition-colors text-sm">
+                            <td className="py-3 px-6 font-mono text-[11px] text-gray-500">{o.id.slice(-12)}</td>
+                            <td className="py-3 px-4 text-gray-600 text-[12px] whitespace-nowrap">
+                              {new Date(o.createdAt).toLocaleDateString('pt-MZ', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                              <br /><span className="text-gray-400 text-[11px]">{new Date(o.createdAt).toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' })}</span>
+                            </td>
+                            <td className="py-3 px-4">
+                              <p className="font-semibold text-[#1C1C1C] text-[12px]">{o.buyerName}</p>
+                              <p className="text-gray-400 text-[11px]">{o.buyerPhone}</p>
+                            </td>
+                            <td className="py-3 px-4 max-w-[180px]">
+                              {o.items.map((item, j) => (
+                                <span key={j} className="inline-block bg-gray-100 text-gray-600 text-[10px] font-semibold px-2 py-0.5 rounded-md mr-1 mb-1">{item.quantity}× {item.name}</span>
+                              ))}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase">{o.paymentMethod}</span>
+                            </td>
+                            <td className="py-3 px-4 text-right font-bold text-[#1C1C1C]">{o.total.toLocaleString()} MZN</td>
+                            <td className="py-3 px-4 text-right font-semibold text-purple-600">{(o.commission || o.total * PLATFORM_COMMISSION_RATE).toLocaleString()} MZN</td>
+                          </tr>
+                        ))
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
             </div>
           )}
 

@@ -152,7 +152,8 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
           </div>
 
           {(() => {
-            const activeEntities = sellers.filter(s => s.role !== 'administrador' && s.role !== 'comprador');
+            const uniqueProducerIds = new Set(products.map(p => p.producerId).filter(Boolean));
+            const producerCount = uniqueProducerIds.size;
             const uniqueProvinces = new Set(
               [...sellers.map(s => s.province), ...products.map(p => {
                 const s = sellers.find(x => x.id === p.producerId);
@@ -161,7 +162,7 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
             ).size;
             const totalProducts = products.length;
             const stats = [
-              [activeEntities.length > 0 ? `${activeEntities.length}` : '500+', 'Produtores'],
+              [producerCount > 0 ? `${producerCount}` : '1+', 'Produtores'],
               [uniqueProvinces > 0 ? `${uniqueProvinces}` : '11', 'Províncias'],
               [totalProducts > 0 ? `${totalProducts}+` : '30+', 'Produtos'],
             ];

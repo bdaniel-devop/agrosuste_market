@@ -24,3 +24,9 @@ dist-ssr
 *.sw?
 .env
 .env.*
+
+# Proxy PHP com tokens — só vai ao servidor, nunca ao GitHub
+public/paysuite-proxy.php
+public/mpesa-proxy.php
+public/emola-proxy.php
+public/mkesh-proxy.php

@@ -7,7 +7,8 @@ import { useLanguage } from '../LanguageContext';
 import { LogType } from '../types';
 import { mockDb } from '../lib/mock_db';
 import { WORLD_LANGUAGES } from '../constants';
-import { Package, Truck, ShoppingBag, ArrowRight, CheckCircle, Clock, MapPin, Phone, Info, TrendingUp, Plus, X, Star, Wallet, BarChart2, Navigation, ChevronRight, Box, Layers, Upload, Pencil, ImagePlus, Trash2 } from 'lucide-react';
+import { Package, Truck, ShoppingBag, ArrowRight, CheckCircle, Clock, MapPin, Phone, Info, TrendingUp, Plus, X, Star, Wallet, BarChart2, Navigation, ChevronRight, Box, Layers, Upload, Pencil, ImagePlus, Trash2, Download } from 'lucide-react';
+import { generateInvoice } from '../lib/pdf-generator';
 import { DeliveryStatus, DeliveryRequest } from '../types';
 import DeliveryStatusTimeline from '../components/DeliveryStatusTimeline';
 import MapLocationPicker from '../components/MapLocationPicker';
@@ -358,18 +359,27 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
         </div>
         <div className="p-6 space-y-4">
           {myOrders.map((o: any, idx: number) => (
-            <div key={idx} onClick={() => setSelectedOrder(o)} className="flex items-center gap-4 p-4 rounded-2xl border border-gray-100 hover:border-[#2E7D32]/20 hover:bg-gray-50/50 transition-all group cursor-pointer">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${o.status === 'entregue' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
-                {o.status === 'entregue' ? <CheckCircle size={20} /> : <Clock size={20} />}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="font-bold text-sm text-[#1C1C1C] truncate">{o.id}</p>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase flex-shrink-0 ${o.status === 'entregue' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{o.status}</span>
+            <div key={idx} className="flex items-center gap-4 p-4 rounded-2xl border border-gray-100 hover:border-[#2E7D32]/20 hover:bg-gray-50/50 transition-all group">
+              <div onClick={() => setSelectedOrder(o)} className="flex items-center gap-4 flex-1 min-w-0 cursor-pointer">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${o.status === 'entregue' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
+                  {o.status === 'entregue' ? <CheckCircle size={20} /> : <Clock size={20} />}
                 </div>
-                <p className="text-xs text-gray-400 mt-0.5">{o.items?.length || 0} itens · {(o.total || 0).toLocaleString()} MZN · {new Date(o.createdAt).toLocaleDateString('pt-MZ')}</p>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="font-bold text-sm text-[#1C1C1C] truncate">{o.id}</p>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase flex-shrink-0 ${o.status === 'entregue' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{o.status}</span>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-0.5">{o.items?.length || 0} itens · {(o.total || 0).toLocaleString()} MZN · {new Date(o.createdAt).toLocaleDateString('pt-MZ')}</p>
+                </div>
+                <ChevronRight size={16} className="text-gray-300 group-hover:text-[#2E7D32] transition-colors flex-shrink-0" />
               </div>
-              <ChevronRight size={16} className="text-gray-300 group-hover:text-[#2E7D32] transition-colors flex-shrink-0" />
+              <button
+                onClick={() => generateInvoice(o)}
+                title="Baixar Fatura PDF"
+                className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#C8E6C9] text-[#2E7D32] text-[11px] font-bold hover:bg-[#F3FAF3] transition-all"
+              >
+                <Download size={13} /> Fatura
+              </button>
             </div>
           ))}
           {myOrders.length === 0 && (

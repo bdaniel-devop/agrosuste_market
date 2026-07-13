@@ -13,6 +13,8 @@ import PublicReport from './pages/PublicReport';
 import ResetPassword from './pages/ResetPassword';
 import ProductDetail from './pages/ProductDetail';
 import ExtensionistDashboard from './pages/ExtensionistDashboard';
+import TermosDeUso from './pages/TermosDeUso';
+import PoliticaPrivacidade from './pages/PoliticaPrivacidade';
 import Logo from './components/Logo';
 import NotificationBell from './components/NotificationBell';
 import { supabase } from './lib/supabase';
@@ -397,6 +399,8 @@ const AppContent: React.FC = () => {
             <Route path="/checkout" element={<Checkout cart={cart} user={user} removeFromCart={(id) => setCart(c => c.filter(x => x.id !== id))} clearCart={() => setCart([])} onComplete={() => setCart([])} />} />
             <Route path="/profile" element={user ? <Profile user={user} products={products} onAddProduct={(p) => setProducts([p, ...products])} onUpdateProduct={(p) => setProducts(prev => prev.map(x => x.id === p.id ? p : x))} onDeleteProduct={(id) => setProducts(prev => prev.filter(p => p.id !== id))} onUpdateAccounts={updateLinkedAccounts} /> : <Navigate to="/auth" />} />
             <Route path="/relatorios-publicos" element={<PublicReport />} />
+            <Route path="/termos-de-uso" element={<TermosDeUso />} />
+            <Route path="/politica-de-privacidade" element={<PoliticaPrivacidade />} />
           </Routes>
 
           {!isAdminView && !isAuthView && (
