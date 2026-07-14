@@ -138,6 +138,21 @@ export interface Order {
   createdAt: string;
 }
 
+export type RatingCategory = 'plataforma' | 'produtos' | 'entrega' | 'suporte';
+
+export interface PlatformRating {
+  id: string;
+  userId?: string;
+  userName: string;
+  userRole?: string;
+  orderId?: string;
+  stars: number;
+  category: RatingCategory;
+  comment: string;
+  createdAt: string;
+  status: 'published' | 'hidden';
+}
+
 export enum DeliveryStatus {
   PENDENTE = 'PENDENTE',
   ACEITE = 'ACEITE',

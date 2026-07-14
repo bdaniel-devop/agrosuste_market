@@ -6,7 +6,9 @@ import { MOZ_GEOGRAPHY, PLATFORM_COMMISSION_RATE, CATEGORIES } from '../constant
 import { mockDb } from '../lib/mock_db';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers, Globe, Upload, Building2, Menu, Pencil, Download, Calendar } from 'lucide-react';
+import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers, Globe, Upload, Building2, Menu, Pencil, Download, Calendar, EyeOff, Trash2, MessageSquare } from 'lucide-react';
+import { RatingsService } from '../lib/ratings';
+import type { PlatformRating, RatingCategory } from '../types';
 import { useLanguage } from '../LanguageContext';
 import Logo from '../components/Logo';
 import NotificationBell from '../components/NotificationBell';
@@ -66,6 +68,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
   const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
   const [filterYear, setFilterYear] = useState(new Date().getFullYear());
   const [reportType, setReportType] = useState<'general' | 'weekly' | 'monthly'>('general');
+  const [ratings, setRatings] = useState<PlatformRating[]>(() => RatingsService.getAll());
+  const [ratingFilter, setRatingFilter] = useState<number | null>(null);
+  const [ratingCatFilter, setRatingCatFilter] = useState<RatingCategory | 'all'>('all');
   const [auditPeriod, setAuditPeriod] = useState<'today' | 'week' | 'month' | 'custom'>('month');
   const [auditFrom, setAuditFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
   const [auditTo, setAuditTo] = useState(() => new Date().toISOString().slice(0, 10));
@@ -164,6 +169,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     if (saved) { try { setOrders(JSON.parse(saved)); } catch {} }
     setLoading(false);
   };
+
+  useEffect(() => {
+    const refresh = () => setRatings(RatingsService.getAll());
+    window.addEventListener('ratings-changed', refresh);
+    return () => window.removeEventListener('ratings-changed', refresh);
+  }, []);
 
   const generatePDF = async () => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -1615,8 +1626,141 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
             </div>
           )}
 
+          {/* RATINGS */}
+          {activeTab === 'ratings' && (() => {
+            const stats = RatingsService.stats(ratings);
+            const filtered = ratings.filter(r =>
+              (ratingFilter === null || r.stars === ratingFilter) &&
+              (ratingCatFilter === 'all' || r.category === ratingCatFilter)
+            );
+            const CAT_LABELS: Record<string, string> = { plataforma: '🌐 Plataforma', produtos: '🌿 Produtos', entrega: '🚚 Entrega', suporte: '💬 Suporte' };
+
+            return (
+              <div className="space-y-6 animate-in fade-in duration-300">
+
+                {/* Summary */}
+                <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-5">
+
+                  {/* Score card */}
+                  <div className="bg-gradient-to-br from-amber-400 to-orange-400 rounded-3xl p-8 text-white text-center min-w-[200px] shadow-lg">
+                    <p className="text-white/70 text-[11px] font-bold uppercase tracking-widest mb-2">Média Geral</p>
+                    <div className="text-7xl font-black leading-none mb-2">{stats.avg.toFixed(1)}</div>
+                    <div className="flex justify-center gap-1 mb-3">
+                      {[1,2,3,4,5].map(n => (
+                        <Star key={n} size={18} fill={n <= Math.round(stats.avg) ? 'white' : 'transparent'} stroke="white" strokeWidth={1.5} />
+                      ))}
+                    </div>
+                    <p className="text-white/80 text-sm font-semibold">{stats.total} avaliações publicadas</p>
+                  </div>
+
+                  {/* Distribution bars */}
+                  <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-3">
+                    <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-4">Distribuição por estrelas</p>
+                    {stats.dist.map(({ stars: s, count }) => {
+                      const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
+                      return (
+                        <div key={s} className="flex items-center gap-3">
+                          <button onClick={() => setRatingFilter(ratingFilter === s ? null : s)} className="flex items-center gap-1 w-16 flex-shrink-0 hover:opacity-70 transition-opacity">
+                            <span className="text-sm font-bold text-gray-600">{s}</span>
+                            <Star size={13} fill="#F59E0B" stroke="#F59E0B" />
+                          </button>
+                          <div className="flex-1 bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                            <div className="h-full rounded-full bg-amber-400 transition-all duration-500" style={{ width: `${pct}%` }} />
+                          </div>
+                          <span className="text-xs font-bold text-gray-500 w-10 text-right">{count}</span>
+                          <span className="text-xs text-gray-300 w-8 text-right">{pct}%</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Filters */}
+                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-4 flex flex-wrap items-center gap-3">
+                  <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Filtrar:</span>
+                  {[null, 5, 4, 3, 2, 1].map(s => (
+                    <button key={s ?? 'all'} onClick={() => setRatingFilter(s)}
+                      className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${ratingFilter === s ? 'bg-amber-400 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                      {s === null ? 'Todas' : <>{s} <Star size={11} fill="currentColor" stroke="currentColor" /></>}
+                    </button>
+                  ))}
+                  <div className="w-px h-5 bg-gray-200 mx-1" />
+                  {(['all', 'plataforma', 'produtos', 'entrega', 'suporte'] as const).map(c => (
+                    <button key={c} onClick={() => setRatingCatFilter(c)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${ratingCatFilter === c ? 'bg-[#1B5E20] text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                      {c === 'all' ? 'Todas as cat.' : CAT_LABELS[c]}
+                    </button>
+                  ))}
+                  <span className="ml-auto text-xs text-gray-400">{filtered.length} resultado{filtered.length !== 1 ? 's' : ''}</span>
+                </div>
+
+                {/* Reviews list */}
+                {filtered.length === 0 ? (
+                  <div className="bg-white rounded-3xl border-2 border-dashed border-gray-100 py-20 text-center">
+                    <MessageSquare size={36} className="text-gray-200 mx-auto mb-3" />
+                    <p className="text-gray-400 font-semibold">Nenhuma avaliação encontrada</p>
+                    <p className="text-gray-300 text-sm mt-1">Quando os utilizadores avaliarem a plataforma, aparece aqui.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filtered.map(r => (
+                      <div key={r.id} className={`bg-white rounded-2xl border shadow-sm p-5 transition-all ${r.status === 'hidden' ? 'border-gray-100 opacity-60' : 'border-gray-100'}`}>
+                        <div className="flex items-start gap-4">
+                          {/* Avatar */}
+                          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center font-bold text-white text-lg flex-shrink-0">
+                            {r.userName[0]?.toUpperCase()}
+                          </div>
+
+                          {/* Content */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center flex-wrap gap-2 mb-1">
+                              <span className="font-bold text-[#1C1C1C] text-sm">{r.userName}</span>
+                              {r.userRole && <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-md font-semibold uppercase">{r.userRole}</span>}
+                              <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md font-bold">{CAT_LABELS[r.category]}</span>
+                              {r.status === 'hidden' && <span className="text-[10px] bg-red-50 text-red-500 px-2 py-0.5 rounded-md font-bold">OCULTA</span>}
+                            </div>
+
+                            {/* Stars */}
+                            <div className="flex items-center gap-1 mb-2">
+                              {[1,2,3,4,5].map(n => (
+                                <Star key={n} size={14} fill={n <= r.stars ? '#F59E0B' : 'none'} stroke={n <= r.stars ? '#F59E0B' : '#D1D5DB'} strokeWidth={1.5} />
+                              ))}
+                              <span className="text-[11px] text-gray-400 ml-1">
+                                {new Date(r.createdAt).toLocaleDateString('pt-MZ', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            </div>
+
+                            {r.comment && <p className="text-sm text-gray-600 leading-relaxed">{r.comment}</p>}
+                          </div>
+
+                          {/* Actions */}
+                          <div className="flex gap-2 flex-shrink-0">
+                            <button
+                              onClick={() => { RatingsService.toggleStatus(r.id); setRatings(RatingsService.getAll()); }}
+                              title={r.status === 'published' ? 'Ocultar' : 'Publicar'}
+                              className="p-2.5 rounded-xl border border-gray-200 hover:border-gray-300 text-gray-400 hover:text-gray-600 transition-all"
+                            >
+                              {r.status === 'published' ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
+                            <button
+                              onClick={() => { if (confirm('Eliminar esta avaliação?')) { RatingsService.remove(r.id); setRatings(RatingsService.getAll()); } }}
+                              title="Eliminar"
+                              className="p-2.5 rounded-xl border border-gray-200 hover:border-red-200 hover:bg-red-50 text-gray-400 hover:text-red-500 transition-all"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* PLACEHOLDER TABS */}
-          {(['ratings', 'settings'] as TabId[]).includes(activeTab) && (
+          {(['settings'] as TabId[]).includes(activeTab) && (
             <div className="min-h-[50vh] flex flex-col items-center justify-center bg-white rounded-3xl border-2 border-dashed border-gray-100 animate-in fade-in">
               <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center mb-4 text-2xl">🚧</div>
               <h3 className="font-bold text-[#1C1C1C]">{t('admin_dev_module')}</h3>

@@ -9,6 +9,7 @@ import MapLocationPicker from '../components/MapLocationPicker';
 import { mockDb } from '../lib/mock_db';
 import { ShoppingBag, Truck, CreditCard, Smartphone, ArrowLeft, ArrowRight, ShieldCheck, CheckCircle2, X, FileText, Download } from 'lucide-react';
 import { generateInvoice, generateQuote } from '../lib/pdf-generator';
+import { RatingModal } from '../components/RatingModal';
 
 interface CheckoutProps {
   cart: CartItem[];
@@ -111,6 +112,7 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
   const [needsDelivery, setNeedsDelivery] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState<{ lat?: number; lng?: number; address: string }>({ address: '' });
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
+  const [showRating, setShowRating] = useState(false);
 
   const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const commission = total * PLATFORM_COMMISSION_RATE;
@@ -200,6 +202,7 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
     existing.push(newOrder);
     localStorage.setItem('agro_suste_orders', JSON.stringify(existing));
     setLastOrder(newOrder);
+    setTimeout(() => setShowRating(true), 1800);
 
     if (needsDelivery) {
       const producerId = cart[0].producerId;
@@ -243,6 +246,7 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
   }
 
   return (
+    <>
     <div className="bg-[#FAFAF8] min-h-screen">
       <div className="max-w-[1100px] mx-auto px-5 xl:px-8 py-10">
 
@@ -620,6 +624,15 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
 
       </div>
     </div>
+
+    {showRating && (
+      <RatingModal
+        user={user}
+        orderId={lastOrder?.id}
+        onClose={() => setShowRating(false)}
+      />
+    )}
+    </>
   );
 };
 

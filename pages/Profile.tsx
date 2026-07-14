@@ -9,6 +9,7 @@ import { mockDb } from '../lib/mock_db';
 import { WORLD_LANGUAGES } from '../constants';
 import { Package, Truck, ShoppingBag, ArrowRight, CheckCircle, Clock, MapPin, Phone, Info, TrendingUp, Plus, X, Star, Wallet, BarChart2, Navigation, ChevronRight, Box, Layers, Upload, Pencil, ImagePlus, Trash2, Download } from 'lucide-react';
 import { generateInvoice } from '../lib/pdf-generator';
+import { RatingModal } from '../components/RatingModal';
 import { DeliveryStatus, DeliveryRequest } from '../types';
 import DeliveryStatusTimeline from '../components/DeliveryStatusTimeline';
 import MapLocationPicker from '../components/MapLocationPicker';
@@ -42,6 +43,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
   const [processing, setProcessing] = useState(false);
   const [deliveryRequests, setDeliveryRequests] = useState<DeliveryRequest[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [showRating, setShowRating] = useState(false);
 
   const refreshLogistics = () => setDeliveryRequests(mockDb.getDeliveryRequests());
 
@@ -356,6 +358,12 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
             <h4 className="font-bold text-[#1C1C1C]">{t('profile_recent_orders')}</h4>
             <p className="text-xs text-gray-400 mt-0.5">{myOrders.length} encomenda{myOrders.length !== 1 ? 's' : ''} no histórico</p>
           </div>
+          <button
+            onClick={() => setShowRating(true)}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 text-xs font-bold hover:bg-amber-100 transition-all"
+          >
+            <Star size={13} fill="#F59E0B" stroke="#F59E0B" /> Avaliar Plataforma
+          </button>
         </div>
         <div className="p-6 space-y-4">
           {myOrders.map((o: any, idx: number) => (
@@ -836,6 +844,10 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
           </div>
         </div>
       )}
+
+    {showRating && (
+      <RatingModal user={user} onClose={() => setShowRating(false)} />
+    )}
     </div>
   );
 };
