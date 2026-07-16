@@ -181,6 +181,31 @@ export interface DeliveryRequest {
   created_at: string;
 }
 
+export interface ProducerBalance {
+  producerId: string;
+  producerName: string;
+  phone?: string;
+  totalEarned: number;
+  totalWithdrawn: number;
+  available: number;
+  lastUpdated: string;
+}
+
+export interface ProducerTransaction {
+  id: string;
+  producerId: string;
+  producerName: string;
+  orderId?: string;
+  type: 'credit' | 'withdrawal';
+  gross?: number;
+  commission?: number;
+  net: number;
+  createdAt: string;
+  status: 'completed' | 'pending_transfer';
+  transferRef?: string;
+  method?: string;
+}
+
 export enum LogType {
   LOGIN = 'LOGIN',
   SIGNUP = 'SIGNUP',

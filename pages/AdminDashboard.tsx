@@ -6,9 +6,10 @@ import { MOZ_GEOGRAPHY, PLATFORM_COMMISSION_RATE, CATEGORIES } from '../constant
 import { mockDb } from '../lib/mock_db';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers, Globe, Upload, Building2, Menu, Pencil, Download, Calendar, EyeOff, Trash2, MessageSquare } from 'lucide-react';
+import { TrendingUp, Users, ShoppingBag, PieChart, ShieldCheck, LayoutDashboard, UserCheck, Truck, Package, Folder, Star, Settings, FileText, CheckCircle, Ban, Store, MapPin, Eye, XCircle, ArrowRight, Plus, LogOut, Activity, BarChart2, DollarSign, Navigation2, RefreshCw, X, Info, ChevronRight, Layers, Globe, Upload, Building2, Menu, Pencil, Download, Calendar, EyeOff, Trash2, MessageSquare, Wallet, Send, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { RatingsService } from '../lib/ratings';
-import type { PlatformRating, RatingCategory } from '../types';
+import { ProducerFinancesService } from '../lib/producer-finances';
+import type { PlatformRating, RatingCategory, ProducerBalance, ProducerTransaction } from '../types';
 import { useLanguage } from '../LanguageContext';
 import Logo from '../components/Logo';
 import NotificationBell from '../components/NotificationBell';
@@ -23,7 +24,7 @@ interface AdminDashboardProps {
   onDeleteProduct?: (id: string) => void;
 }
 
-type TabId = 'dashboard' | 'users' | 'suppliers' | 'buyers' | 'transporters' | 'partners' | 'products' | 'categories' | 'orders' | 'logistics' | 'ratings' | 'settings' | 'reports';
+type TabId = 'dashboard' | 'users' | 'suppliers' | 'buyers' | 'transporters' | 'partners' | 'products' | 'categories' | 'orders' | 'logistics' | 'ratings' | 'settings' | 'reports' | 'finances';
 
 const InputField = ({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) => (
   <div>
@@ -74,6 +75,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
   const [auditPeriod, setAuditPeriod] = useState<'today' | 'week' | 'month' | 'custom'>('month');
   const [auditFrom, setAuditFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
   const [auditTo, setAuditTo] = useState(() => new Date().toISOString().slice(0, 10));
+
+  // Finances tab state
+  const [producerBalances, setProducerBalances] = useState<ProducerBalance[]>(() => ProducerFinancesService.getBalances());
+  const [finTxns, setFinTxns] = useState<ProducerTransaction[]>(() => ProducerFinancesService.getTransactions());
+  const [finSelectedProducer, setFinSelectedProducer] = useState<string | null>(null);
+  const [transferModal, setTransferModal] = useState<{ balance: ProducerBalance } | null>(null);
+  const [transferAmount, setTransferAmount] = useState('');
+  const [transferPhone, setTransferPhone] = useState('');
+  const [transferMethod, setTransferMethod] = useState<'mpesa' | 'emola' | 'manual'>('mpesa');
+  const [transferring, setTransferring] = useState(false);
 
   const isAuthorized = user && [UserRole.ADMIN, UserRole.STRATEGIC_PARTNER].includes(user.role as UserRole);
   const isAdmin = user && user.role === UserRole.ADMIN;
@@ -174,6 +185,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     const refresh = () => setRatings(RatingsService.getAll());
     window.addEventListener('ratings-changed', refresh);
     return () => window.removeEventListener('ratings-changed', refresh);
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => {
+      setProducerBalances(ProducerFinancesService.getBalances());
+      setFinTxns(ProducerFinancesService.getTransactions());
+    };
+    window.addEventListener('producer-finances-changed', refresh);
+    return () => window.removeEventListener('producer-finances-changed', refresh);
   }, []);
 
   const generatePDF = async () => {
@@ -905,6 +925,24 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     );
   }
 
+  const handleTransfer = async () => {
+    if (!transferModal) return;
+    const amount = parseFloat(transferAmount);
+    if (!amount || amount <= 0) return;
+    setTransferring(true);
+    await new Promise(r => setTimeout(r, 700));
+    const phone = transferPhone.trim() || transferModal.balance.phone || '';
+    if (phone && transferModal.balance.producerId) {
+      ProducerFinancesService.setProducerPhone(transferModal.balance.producerId, phone);
+    }
+    const ref = transferMethod !== 'manual' ? `AUTO-${Date.now()}` : undefined;
+    ProducerFinancesService.recordWithdrawal(transferModal.balance.producerId, amount, transferMethod, ref);
+    setTransferring(false);
+    setTransferModal(null);
+    setTransferAmount('');
+    setTransferPhone('');
+  };
+
   const sidebarSections = [
     { label: null, items: [{ id: 'dashboard' as TabId, icon: <LayoutDashboard size={18} />, label: t('admin_dashboard') }] },
     { label: t('admin_profiles'), items: [
@@ -922,6 +960,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
     ]},
     { label: t('admin_system'), items: [
       { id: 'reports' as TabId, icon: <PieChart size={18} />, label: t('admin_reports_finance') },
+      { id: 'finances' as TabId, icon: <Wallet size={18} />, label: 'Carteiras Produtores' },
       { id: 'ratings' as TabId, icon: <Star size={18} />, label: t('admin_ratings') },
     ]},
   ];
@@ -1626,6 +1665,158 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
             </div>
           )}
 
+          {/* FINANCES — CARTEIRAS PRODUTORES */}
+          {activeTab === 'finances' && (() => {
+            const escrow = ProducerFinancesService.totalEscrow();
+            const paidOut = ProducerFinancesService.totalPaidOut();
+            const totalCommission = orders.reduce((s, o) => s + (o.commission || o.total * PLATFORM_COMMISSION_RATE), 0);
+            const visibleTxns = finSelectedProducer
+              ? finTxns.filter(t => t.producerId === finSelectedProducer)
+              : finTxns;
+
+            return (
+              <div className="space-y-6 animate-in fade-in duration-300">
+
+                {/* KPI row */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {[
+                    { label: 'Em Escrow (a pagar)', value: escrow.toLocaleString() + ' MZN', icon: <Wallet size={20} />, color: 'from-blue-500 to-indigo-600' },
+                    { label: 'Total Pago a Produtores', value: paidOut.toLocaleString() + ' MZN', icon: <ArrowUpRight size={20} />, color: 'from-emerald-500 to-teal-600' },
+                    { label: 'Comissão AgroSuste (5%)', value: totalCommission.toLocaleString() + ' MZN', icon: <DollarSign size={20} />, color: 'from-purple-500 to-violet-600' },
+                  ].map(c => (
+                    <div key={c.label} className={`relative overflow-hidden rounded-2xl p-5 text-white bg-gradient-to-br ${c.color} shadow-lg`}>
+                      <div className="absolute top-0 right-0 w-16 h-16 bg-white/10 rounded-full -translate-y-6 translate-x-6" />
+                      <div className="relative z-10">
+                        <div className="p-2 bg-white/20 rounded-lg w-fit mb-3">{c.icon}</div>
+                        <h4 className="text-xl font-bold leading-tight">{c.value}</h4>
+                        <p className="text-white/70 text-[10px] font-bold uppercase tracking-widest mt-1">{c.label}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Producer balances table */}
+                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                  <div className="px-6 py-4 border-b border-gray-50 flex items-center justify-between">
+                    <div>
+                      <h3 className="font-bold text-[#1C1C1C]">Saldo por Produtor</h3>
+                      <p className="text-xs text-gray-400 mt-0.5">Valor líquido acumulado após dedução da comissão de 5%</p>
+                    </div>
+                    {finSelectedProducer && (
+                      <button onClick={() => setFinSelectedProducer(null)} className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1">
+                        <X size={12} /> Ver todos
+                      </button>
+                    )}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="bg-gray-50">
+                          <th className="py-3 px-6 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Produtor</th>
+                          <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Ganho</th>
+                          <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Já Pago</th>
+                          <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Saldo Disponível</th>
+                          <th className="py-3 px-4 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest">Acção</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {producerBalances.length === 0 ? (
+                          <tr><td colSpan={5} className="py-12 text-center text-gray-400 text-sm">Nenhuma venda registada ainda. Os saldos aparecem automaticamente após cada compra.</td></tr>
+                        ) : producerBalances.map(b => (
+                          <tr key={b.producerId} className={`hover:bg-gray-50/50 transition-colors ${finSelectedProducer === b.producerId ? 'bg-blue-50/30' : ''}`}>
+                            <td className="py-3.5 px-6">
+                              <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 bg-emerald-50 rounded-xl flex items-center justify-center font-bold text-emerald-700 text-sm flex-shrink-0">
+                                  {b.producerName[0]?.toUpperCase()}
+                                </div>
+                                <div>
+                                  <button onClick={() => setFinSelectedProducer(finSelectedProducer === b.producerId ? null : b.producerId)} className="font-bold text-sm text-[#1C1C1C] hover:text-[#2E7D32] transition-colors text-left">{b.producerName}</button>
+                                  {b.phone && <p className="text-[11px] text-gray-400">{b.phone}</p>}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-right text-sm font-semibold text-gray-600">{b.totalEarned.toLocaleString()} MZN</td>
+                            <td className="py-3.5 px-4 text-right text-sm font-semibold text-purple-600">{b.totalWithdrawn.toLocaleString()} MZN</td>
+                            <td className="py-3.5 px-4 text-right">
+                              <span className={`font-black text-sm px-3 py-1.5 rounded-xl inline-block ${b.available > 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-gray-100 text-gray-500'}`}>
+                                {b.available.toLocaleString()} MZN
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <button
+                                disabled={b.available <= 0}
+                                onClick={() => { setTransferModal({ balance: b }); setTransferAmount(b.available.toFixed(2)); setTransferPhone(b.phone || ''); }}
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all bg-[#1B5E20] text-white hover:bg-[#0D3B12] disabled:opacity-30 disabled:cursor-not-allowed shadow-sm mx-auto"
+                              >
+                                <Send size={12} /> Transferir
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Transaction history */}
+                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                  <div className="px-6 py-4 border-b border-gray-50">
+                    <h3 className="font-bold text-[#1C1C1C]">Histórico de Movimentos</h3>
+                    <p className="text-xs text-gray-400 mt-0.5">{finSelectedProducer ? `${producerBalances.find(b => b.producerId === finSelectedProducer)?.producerName} — ` : ''}Todas as entradas e saídas</p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="bg-gray-50">
+                          <th className="py-3 px-6 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Data</th>
+                          <th className="py-3 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Produtor</th>
+                          <th className="py-3 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Tipo</th>
+                          <th className="py-3 px-4 text-left text-[10px] font-bold text-gray-400 uppercase tracking-widest">Referência</th>
+                          <th className="py-3 px-4 text-right text-[10px] font-bold text-gray-400 uppercase tracking-widest">Valor</th>
+                          <th className="py-3 px-4 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {visibleTxns.length === 0 ? (
+                          <tr><td colSpan={6} className="py-10 text-center text-gray-400 text-sm">Sem movimentos</td></tr>
+                        ) : visibleTxns.slice(0, 50).map(t => (
+                          <tr key={t.id} className="hover:bg-gray-50/40 transition-colors text-sm">
+                            <td className="py-3 px-6 text-gray-500 text-[12px] whitespace-nowrap">
+                              {new Date(t.createdAt).toLocaleDateString('pt-MZ', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                              <br /><span className="text-gray-400 text-[10px]">{new Date(t.createdAt).toLocaleTimeString('pt-MZ', { hour: '2-digit', minute: '2-digit' })}</span>
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-[#1C1C1C]">{t.producerName}</td>
+                            <td className="py-3 px-4">
+                              {t.type === 'credit' ? (
+                                <span className="flex items-center gap-1.5 text-emerald-700 font-bold text-[11px]">
+                                  <ArrowDownLeft size={13} /> Crédito de Venda
+                                </span>
+                              ) : (
+                                <span className="flex items-center gap-1.5 text-purple-700 font-bold text-[11px]">
+                                  <ArrowUpRight size={13} /> Levantamento
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-gray-400 text-[11px] font-mono">{t.orderId || t.transferRef || '—'}</td>
+                            <td className={`py-3 px-4 text-right font-bold ${t.net > 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                              {t.net > 0 ? '+' : ''}{t.net.toLocaleString()} MZN
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg ${t.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                                {t.status === 'completed' ? 'Concluído' : 'Pendente'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+              </div>
+            );
+          })()}
+
           {/* RATINGS */}
           {activeTab === 'ratings' && (() => {
             const stats = RatingsService.stats(ratings);
@@ -1769,6 +1960,97 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
           )}
         </div>
       </main>
+
+      {/* MODAL: TRANSFERÊNCIA PARA PRODUTOR */}
+      {transferModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[300] flex items-center justify-center p-4" onClick={e => { if (e.target === e.currentTarget) setTransferModal(null); }}>
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+
+            <div className="bg-gradient-to-br from-[#1B5E20] to-[#2E7D32] px-7 pt-7 pb-6 text-white">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center font-bold text-xl">
+                    {transferModal.balance.producerName[0]?.toUpperCase()}
+                  </div>
+                  <div>
+                    <h3 className="font-poppins font-bold text-lg leading-none">{transferModal.balance.producerName}</h3>
+                    <p className="text-white/60 text-xs mt-1">Saldo disponível: {transferModal.balance.available.toLocaleString()} MZN</p>
+                  </div>
+                </div>
+                <button onClick={() => setTransferModal(null)} className="p-2 hover:bg-white/10 rounded-xl transition-colors"><X size={18} /></button>
+              </div>
+            </div>
+
+            <div className="p-7 space-y-5">
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 block">Valor a Transferir (MZN)</label>
+                <input
+                  type="number"
+                  value={transferAmount}
+                  onChange={e => setTransferAmount(e.target.value)}
+                  max={transferModal.balance.available}
+                  min={1}
+                  className="w-full px-4 py-3.5 rounded-xl border border-gray-200 focus:border-[#2E7D32] focus:ring-2 focus:ring-[#2E7D32]/10 outline-none text-lg font-bold text-[#1C1C1C]"
+                />
+                <button onClick={() => setTransferAmount(transferModal.balance.available.toFixed(2))} className="text-[11px] text-[#2E7D32] font-semibold mt-1.5 hover:underline">
+                  Usar saldo total ({transferModal.balance.available.toLocaleString()} MZN)
+                </button>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 block">Método de Pagamento</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['mpesa', 'emola', 'manual'] as const).map(m => (
+                    <button key={m} onClick={() => setTransferMethod(m)}
+                      className={`py-3 rounded-xl border-2 text-xs font-bold transition-all ${transferMethod === m ? 'border-[#2E7D32] bg-[#F3FAF3] text-[#1B5E20]' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
+                      {m === 'mpesa' ? 'M-PESA' : m === 'emola' ? 'e-Mola' : 'Manual'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {transferMethod !== 'manual' && (
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 block">Número do Produtor</label>
+                  <div className="flex gap-2 items-center">
+                    <span className="bg-[#F3FAF3] border border-[#C8E6C9] px-4 py-3 rounded-xl text-[#2E7D32] font-bold text-sm flex-shrink-0">+258</span>
+                    <input
+                      type="tel"
+                      value={transferPhone}
+                      onChange={e => setTransferPhone(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                      placeholder="84 XXX XXXX"
+                      className="flex-1 px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-semibold"
+                    />
+                  </div>
+                  <p className="text-[11px] text-amber-600 mt-1.5 font-medium">
+                    ⚠️ Verifique o número antes de confirmar. A transferência não é reversível.
+                  </p>
+                </div>
+              )}
+
+              {transferMethod === 'manual' && (
+                <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 text-[12px] text-amber-800 font-medium">
+                  A transferência será registada como manual. Certifique-se de efectuar o pagamento por outros meios (banco, numerário, etc.) e clique em confirmar para actualizar o saldo.
+                </div>
+              )}
+
+              <div className="flex gap-3 pt-2">
+                <button onClick={() => setTransferModal(null)} className="flex-1 py-3.5 rounded-2xl font-semibold text-sm text-gray-400 bg-gray-50 hover:bg-gray-100 transition-all">
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleTransfer}
+                  disabled={!transferAmount || parseFloat(transferAmount) <= 0 || parseFloat(transferAmount) > transferModal.balance.available || transferring}
+                  className="flex-[2] py-3.5 rounded-2xl font-poppins font-bold text-sm text-white transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  style={{ background: 'linear-gradient(135deg,#2E7D32,#1B5E20)', boxShadow: '0 4px 16px rgba(46,125,50,0.3)' }}
+                >
+                  {transferring ? 'A processar...' : <><Send size={14} /> Confirmar Transferência</>}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL: USER PROFILE */}
       {selectedUser && (

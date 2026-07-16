@@ -77,7 +77,7 @@ const Auth: React.FC = () => {
 
   const validateStep = (currentStep: number) => {
     if (currentStep === 1) {
-      if (!fullName || !email || !password) {
+      if (!fullName || !password) {
         setError(t('auth_err_required'));
         return false;
       }
@@ -289,8 +289,10 @@ const Auth: React.FC = () => {
         // Se o login no Supabase funcionar, ele segue o fluxo normal.
         // Se falhar (ex: rede), cai no catch abaixo que agora é mais rigoroso.
       } else {
-        const emailCheck = await verifyEmailCredibility(email);
-        if (!emailCheck.isValid) throw new Error(emailCheck.reason);
+        if (email) {
+          const emailCheck = await verifyEmailCredibility(email);
+          if (!emailCheck.isValid) throw new Error(emailCheck.reason);
+        }
 
         if (country === 'Moçambique' && (!posto || !localidade)) {
           throw new Error("Posto Administrativo e Localidade são obrigatórios para a estrutura nacional.");
@@ -310,9 +312,12 @@ const Auth: React.FC = () => {
         const currentPath = window.location.origin + window.location.pathname;
         const redirectUrl = currentPath.endsWith('/') ? `${currentPath}#/auth` : `${currentPath}/#/auth`;
 
+        // Se email vazio, gerar email sintético baseado no telefone para o Supabase Auth
+        const authEmail = email.trim() || `${phoneMeta.prefix.replace('+', '')}${phone}@users.agrosuste.co.mz`;
+
         // STEP 1: Criar conta de autenticação com dados mínimos (evita falha do trigger)
         const { data: signUpData, error: err } = await supabase.auth.signUp({
-          email,
+          email: authEmail,
           password,
           options: {
             emailRedirectTo: redirectUrl,
@@ -338,7 +343,7 @@ const Auth: React.FC = () => {
         if (signUpData?.user?.id) {
           const profilePayload = {
             id: signUpData.user.id,
-            email,
+            email: email.trim() || null,
             full_name: fullName,
             phone: `${phoneMeta.prefix}${phone}`,
             commercial_phone: `${phoneMeta.prefix}${commPhone}`,
@@ -628,8 +633,8 @@ const Auth: React.FC = () => {
                     <label className="auth-floating-label">{t('auth_full_name')}</label>
                   </div>
                   <div className="relative">
-                    <input type="email" required className="auth-input peer" placeholder=" " value={email} onChange={e => setEmail(e.target.value)} />
-                    <label className="auth-floating-label">{t('auth_email')}</label>
+                    <input type="email" className="auth-input peer" placeholder=" " value={email} onChange={e => setEmail(e.target.value)} />
+                    <label className="auth-floating-label">{t('auth_email')} <span className="font-normal text-gray-400">(opcional)</span></label>
                   </div>
                   <div className="relative">
                     <div className="flex gap-2 items-center">

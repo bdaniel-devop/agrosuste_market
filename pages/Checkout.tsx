@@ -10,6 +10,7 @@ import { mockDb } from '../lib/mock_db';
 import { ShoppingBag, Truck, CreditCard, Smartphone, ArrowLeft, ArrowRight, ShieldCheck, CheckCircle2, X, FileText, Download } from 'lucide-react';
 import { generateInvoice, generateQuote } from '../lib/pdf-generator';
 import { RatingModal } from '../components/RatingModal';
+import { ProducerFinancesService } from '../lib/producer-finances';
 
 interface CheckoutProps {
   cart: CartItem[];
@@ -201,6 +202,7 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
     const existing: Order[] = JSON.parse(localStorage.getItem('agro_suste_orders') || '[]');
     existing.push(newOrder);
     localStorage.setItem('agro_suste_orders', JSON.stringify(existing));
+    ProducerFinancesService.recordSale(newOrder);
     setLastOrder(newOrder);
     setTimeout(() => setShowRating(true), 1800);
 
