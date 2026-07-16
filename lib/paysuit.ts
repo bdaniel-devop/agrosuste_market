@@ -13,8 +13,10 @@ const getUrl = (id?: string) =>
 export interface PaysuitPaymentRequest {
   method: 'mpesa' | 'emola' | 'mkesh' | 'bank_local';
   amount: number;
-  phoneNumber: string;
+  phoneNumber?: string;
   reference: string;
+  returnUrl?: string;
+  cancelUrl?: string;
 }
 
 export interface PaysuitResponse {
@@ -41,10 +43,16 @@ export const PaysuitService = {
         body: JSON.stringify({
           amount: data.amount,
           currency: 'MZN',
-          method: data.method,          // mpesa | emola | mkesh
-          phone: `258${data.phoneNumber}`,
+          method: data.method,
+          ...(data.phoneNumber ? { phone: `258${data.phoneNumber}` } : {}),
           reference: ref,
           description: `Compra AgroSuste ${ref}`,
+          return_url: data.returnUrl || `${window.location.origin}/#/checkout`,
+          cancel_url: data.cancelUrl || `${window.location.origin}/#/checkout`,
+          // Branding AgroSuste (suportado se o Paysuite aceitar)
+          merchant_name: 'Agro-Suste Market',
+          color: '#2E7D32',
+          logo_url: `${window.location.origin}/logo-agrosuste.png`,
         }),
       });
 

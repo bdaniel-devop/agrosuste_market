@@ -79,7 +79,7 @@ async function useFallback(
 }
 
 export const PaymentOrchestrator = {
-  async initiateTransaction(data: PaysuitPaymentRequest): Promise<OrchestratorResponse> {
+  async initiateTransaction(data: PaysuitPaymentRequest & { returnUrl?: string; cancelUrl?: string }): Promise<OrchestratorResponse> {
     const hasFallback = ['mpesa', 'emola', 'mkesh'].includes(data.method);
 
     // Circuit breaker aberto → vai directo para fallback

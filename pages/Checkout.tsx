@@ -98,87 +98,180 @@ const Steps: React.FC<{ current: 'review' | 'payment' | 'waiting_pin' | 'success
   );
 };
 
+const PENDING_KEY = 'agro_suste_pending_checkout';
+
 const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCart, onComplete }) => {
   const { t } = useLanguage();
   const [step, setStep] = useState<'review' | 'payment' | 'waiting_pin' | 'success'>('review');
   const [method, setMethod] = useState<PaymentMethod>(PaymentMethod.MPESA);
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [elapsedTime, setElapsedTime] = useState(0);
-  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [needsDelivery, setNeedsDelivery] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState<{ lat?: number; lng?: number; address: string }>({ address: '' });
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
   const [showRating, setShowRating] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const [verifyingReturn, setVerifyingReturn] = useState(false);
 
   const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const commission = total * PLATFORM_COMMISSION_RATE;
   const subtotal = total - commission;
 
+  // Detectar retorno do Paysuite na montagem do componente
   useEffect(() => {
-    if (step !== 'waiting_pin') return;
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return;
+    let pending: any;
+    try { pending = JSON.parse(raw); } catch { return; }
+    if (!pending?.paymentId) return;
 
-    // Polling do estado do pagamento a cada 4 segundos
+    const ageMs = Date.now() - new Date(pending.createdAt).getTime();
+    if (ageMs > 30 * 60 * 1000) { // expirou (30 min)
+      localStorage.removeItem(PENDING_KEY);
+      return;
+    }
+
+    setVerifyingReturn(true);
+    setStep('waiting_pin');
+    setPaymentId(pending.paymentId);
+
+    PaymentOrchestrator.getTransactionStatus(pending.paymentId, 'paysuite').then(status => {
+      setVerifyingReturn(false);
+      if (status.status === 'completed') {
+        finalizeFromPending(pending);
+      }
+      // se ainda pendente, fica no waiting_pin com polling abaixo
+    }).catch(() => setVerifyingReturn(false));
+  }, []);
+
+  // Polling enquanto em waiting_pin
+  useEffect(() => {
+    if (step !== 'waiting_pin' || verifyingReturn) return;
+
     const pollId = paymentId ? window.setInterval(async () => {
+      const raw = localStorage.getItem(PENDING_KEY);
+      const pending = raw ? JSON.parse(raw) : null;
       const status = await PaymentOrchestrator.getTransactionStatus(paymentId, 'paysuite');
       if (status.status === 'completed') {
         clearInterval(pollId);
-        handleSimulatePinSuccess();
+        clearInterval(timerId);
+        if (pending) finalizeFromPending(pending);
+        else handleSimulatePinSuccess();
       }
     }, 15000) : undefined;
 
-    // Contador + timeout de 10 minutos (pagamento via link externo)
     const timerId = window.setInterval(() => {
-      setElapsedTime(t => {
-        if (t >= 599) {
+      setElapsedTime(prev => {
+        if (prev >= 599) {
           clearInterval(timerId);
           if (pollId) clearInterval(pollId);
+          localStorage.removeItem(PENDING_KEY);
           setErrorMessage('Tempo limite atingido (10 min). Tente novamente.');
           setStep('payment');
           return 0;
         }
-        return t + 1;
+        return prev + 1;
       });
     }, 1000);
 
     return () => { clearInterval(timerId); if (pollId) clearInterval(pollId); };
-  }, [step, paymentId]);
+  }, [step, paymentId, verifyingReturn]);
 
-  const handleStartPayment = async () => {
-    if (method === PaymentMethod.BANK_LOCAL) {
-      if (!cardNumber || cardNumber.replace(/\s/g, '').length < 16 || !cardExpiry || !cardCvv || cardCvv.length < 3) {
-        alert(t('checkout_err_card')); return;
-      }
-    } else {
-      if (!phoneNumber || phoneNumber.length !== 9) { alert(t('checkout_err_phone_len')); return; }
-      if (method === PaymentMethod.MPESA && !/^(84|85)/.test(phoneNumber)) { alert(t('checkout_err_mpesa')); return; }
-      if (method === PaymentMethod.EMOLA && !/^(86|87)/.test(phoneNumber)) { alert(t('checkout_err_emola')); return; }
+  const finalizeFromPending = (pending: any) => {
+    const orderId = `ORD-${Date.now()}`;
+    const newOrder: Order = {
+      id: orderId,
+      buyerId: pending.userId,
+      buyerName: pending.buyerName,
+      buyerPhone: pending.buyerPhone,
+      items: pending.cart,
+      subtotal: pending.subtotal,
+      commission: pending.commission,
+      total: pending.total,
+      status: OrderStatus.PAID,
+      paymentMethod: pending.method,
+      province: pending.province,
+      district: pending.district,
+      createdAt: new Date().toISOString(),
+    };
+    const existing: Order[] = JSON.parse(localStorage.getItem('agro_suste_orders') || '[]');
+    existing.push(newOrder);
+    localStorage.setItem('agro_suste_orders', JSON.stringify(existing));
+    ProducerFinancesService.recordSale(newOrder);
+    localStorage.removeItem(PENDING_KEY);
+
+    if (pending.needsDelivery && pending.cart.length > 0) {
+      const deliveryRequest: DeliveryRequest = {
+        id: `DEL-${Date.now()}`,
+        order_id: orderId,
+        created_by: pending.userId || 'visitor',
+        pickup_name: 'Fornecedor',
+        pickup_phone: '',
+        pickup_address: 'Armazém do Fornecedor',
+        delivery_name: pending.buyerName,
+        delivery_phone: pending.buyerPhone,
+        delivery_address: pending.deliveryLocation?.address || '',
+        delivery_lat: pending.deliveryLocation?.lat,
+        delivery_lng: pending.deliveryLocation?.lng,
+        status: DeliveryStatus.PENDENTE,
+        created_at: new Date().toISOString(),
+      };
+      mockDb.saveDeliveryRequest(deliveryRequest);
     }
+
+    setLastOrder(newOrder);
+    setStep('success');
+    onComplete(pending.subtotal);
+    clearCart();
+    setTimeout(() => setShowRating(true), 1800);
+  };
+
+  const handleGoToPaysuite = async () => {
     setErrorMessage('');
-    setCheckoutUrl(null);
-    setPaymentId(null);
-    setStep('waiting_pin');
-    setElapsedTime(0);
+    setRedirecting(true);
     const shortReference = `AS${Math.floor(100000000 + Math.random() * 900000000)}`;
-    const response = await PaymentOrchestrator.initiateTransaction({
-      method: method === PaymentMethod.BANK_LOCAL ? 'bank_local' : method === PaymentMethod.EMOLA ? 'emola' : 'mpesa',
-      amount: total,
-      phoneNumber,
+    const payMethod = method === PaymentMethod.EMOLA ? 'emola' : method === PaymentMethod.BANK_LOCAL ? 'bank_local' : 'mpesa';
+
+    const pendingData = {
       reference: shortReference,
+      cart: [...cart],
+      total,
+      commission,
+      subtotal,
+      method,
+      userId: user?.id,
+      buyerName: user?.fullName || 'Visitante',
+      buyerPhone: user?.phone || '',
+      province: user?.province,
+      district: user?.district,
+      createdAt: new Date().toISOString(),
+      needsDelivery,
+      deliveryLocation,
+      paymentId: null as string | null,
+    };
+    localStorage.setItem(PENDING_KEY, JSON.stringify(pendingData));
+
+    const returnBase = `${window.location.origin}/#/checkout`;
+    const response = await PaymentOrchestrator.initiateTransaction({
+      method: payMethod,
+      amount: total,
+      phoneNumber: user?.phone?.replace(/\D/g, '').slice(-9) || undefined,
+      reference: shortReference,
+      returnUrl: returnBase,
+      cancelUrl: returnBase,
     });
-    if (response.success) {
-      if (response.transactionId) setPaymentId(response.transactionId);
-      if ((response as any).checkoutUrl) {
-        setCheckoutUrl((response as any).checkoutUrl);
-        window.open((response as any).checkoutUrl, '_blank');
-      }
+
+    if (response.success && (response as any).checkoutUrl) {
+      pendingData.paymentId = response.transactionId || null;
+      localStorage.setItem(PENDING_KEY, JSON.stringify(pendingData));
+      setPaymentId(response.transactionId || null);
+      // Redireccionamento na mesma tab
+      window.location.href = (response as any).checkoutUrl;
     } else {
-      setErrorMessage(response.message);
-      setStep(s => s === 'waiting_pin' ? 'payment' : s);
+      localStorage.removeItem(PENDING_KEY);
+      setRedirecting(false);
+      setErrorMessage(response.message || 'Erro ao iniciar pagamento. Tente novamente.');
     }
   };
 
@@ -217,7 +310,7 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
         pickup_phone: producer?.phone || '',
         pickup_address: producer?.location || producer?.district || 'Armazém do Fornecedor',
         delivery_name: user?.fullName || 'Cliente',
-        delivery_phone: phoneNumber || user?.phone || '',
+        delivery_phone: user?.phone || '',
         delivery_address: deliveryLocation.address,
         delivery_lat: deliveryLocation.lat,
         delivery_lng: deliveryLocation.lng,
@@ -392,28 +485,31 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
                 </div>
               )}
 
-              {/* Payment method selector */}
+              {/* Method selector */}
               <div className="bg-white rounded-2xl border border-[#EBEBEB] overflow-hidden">
                 <div className="px-5 py-4 border-b border-[#F0F0F0]">
                   <h2 className="font-poppins font-bold text-[#1C1C1C] text-[15px] flex items-center gap-2">
                     <CreditCard size={16} className="text-[#2E7D32]" />
-                    Método de Pagamento
+                    Escolha o método de pagamento
                   </h2>
                 </div>
                 <div className="p-5">
                   <div className="grid grid-cols-3 gap-3">
                     {[
-                      { id: PaymentMethod.MPESA, label: 'M-PESA', icon: <Smartphone size={22} className="text-[#E03D38]" />, color: '#E03D38' },
-                      { id: PaymentMethod.EMOLA, label: 'e-Mola', icon: <Smartphone size={22} className="text-[#F57F17]" />, color: '#F57F17' },
-                      { id: PaymentMethod.BANK_LOCAL, label: 'Cartão', icon: <CreditCard size={22} className="text-[#1565C0]" />, color: '#1565C0' },
+                      { id: PaymentMethod.MPESA,      label: 'M-PESA',  sub: 'Vodacom', icon: <Smartphone size={26} className="text-[#E03D38]" /> },
+                      { id: PaymentMethod.EMOLA,      label: 'e-Mola',  sub: 'Tmcel',   icon: <Smartphone size={26} className="text-[#F57F17]" /> },
+                      { id: PaymentMethod.BANK_LOCAL, label: 'Cartão',  sub: 'Visa/MC', icon: <CreditCard  size={26} className="text-[#1565C0]" /> },
                     ].map(m => (
                       <button
                         key={m.id}
                         onClick={() => setMethod(m.id)}
-                        className={`flex flex-col items-center gap-2.5 py-4 px-3 rounded-xl border-2 transition-all duration-200 ${method === m.id ? 'border-[#2E7D32] bg-[#F3FAF3]' : 'border-[#EBEBEB] hover:border-[#C8E6C9]'}`}
+                        className={`flex flex-col items-center gap-2 py-5 px-3 rounded-2xl border-2 transition-all duration-200 ${method === m.id ? 'border-[#2E7D32] bg-[#F3FAF3] shadow-[0_0_0_4px_rgba(46,125,50,0.08)]' : 'border-[#EBEBEB] hover:border-[#C8E6C9]'}`}
                       >
-                        {m.icon}
-                        <span className="text-[12px] font-bold text-[#1C1C1C]">{m.label}</span>
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${method === m.id ? 'bg-white shadow-sm' : 'bg-[#F8F8F8]'}`}>
+                          {m.icon}
+                        </div>
+                        <span className="text-[13px] font-bold text-[#1C1C1C]">{m.label}</span>
+                        <span className="text-[10px] text-[#9A9A9A] font-medium">{m.sub}</span>
                         {method === m.id && <span className="w-2 h-2 bg-[#2E7D32] rounded-full" />}
                       </button>
                     ))}
@@ -421,92 +517,31 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
                 </div>
               </div>
 
-              {/* Input section */}
+              {/* Paysuite info card */}
               <div className="bg-white rounded-2xl border border-[#EBEBEB] p-5">
-                {method === PaymentMethod.BANK_LOCAL ? (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-[11px] font-bold text-[#9A9A9A] uppercase tracking-[0.12em] mb-2">{t('checkout_card_num')}</label>
-                      <input
-                        type="text"
-                        value={cardNumber}
-                        onChange={e => setCardNumber(e.target.value)}
-                        placeholder="0000 0000 0000 0000"
-                        maxLength={19}
-                        className="w-full h-12 rounded-xl bg-[#FAFAFA] border border-[#E8E8E8] px-4 text-[14px] font-semibold text-[#1C1C1C] outline-none focus:border-[#2E7D32] focus:bg-white transition-all"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#9A9A9A] uppercase tracking-[0.12em] mb-2">{t('checkout_card_val')}</label>
-                        <input
-                          type="text"
-                          value={cardExpiry}
-                          onChange={e => setCardExpiry(e.target.value)}
-                          placeholder="MM/AA"
-                          maxLength={5}
-                          className="w-full h-12 rounded-xl bg-[#FAFAFA] border border-[#E8E8E8] px-4 text-[14px] font-semibold text-[#1C1C1C] outline-none focus:border-[#2E7D32] focus:bg-white transition-all"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#9A9A9A] uppercase tracking-[0.12em] mb-2">{t('checkout_card_cvv')}</label>
-                        <input
-                          type="text"
-                          value={cardCvv}
-                          onChange={e => setCardCvv(e.target.value)}
-                          placeholder="CVV"
-                          maxLength={4}
-                          className="w-full h-12 rounded-xl bg-[#FAFAFA] border border-[#E8E8E8] px-4 text-[14px] font-semibold text-[#1C1C1C] outline-none focus:border-[#2E7D32] focus:bg-white transition-all"
-                        />
-                      </div>
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 bg-[#E8F5E9] rounded-xl flex items-center justify-center flex-shrink-0">
+                    <ShieldCheck size={22} className="text-[#2E7D32]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-poppins font-bold text-[#1C1C1C] text-[14px]">Pagamento seguro via Paysuite</h3>
+                    <p className="text-[#6D6D6D] text-[13px] mt-1 leading-relaxed">
+                      Ao clicar em <strong>Ir para Pagamento</strong>, será redireccionado para a página oficial e segura do <strong>Paysuite</strong> onde inserirá o seu número{' '}
+                      {method === PaymentMethod.MPESA ? 'M-PESA' : method === PaymentMethod.EMOLA ? 'e-Mola' : 'de cartão'} e aprovará com o PIN.
+                      Após a confirmação, regressará automaticamente à AgroSuste.
+                    </p>
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      <span className="bg-[#F3FAF3] text-[#2E7D32] text-[11px] font-bold px-3 py-1 rounded-full">🔒 SSL Encriptado</span>
+                      <span className="bg-[#F3FAF3] text-[#2E7D32] text-[11px] font-bold px-3 py-1 rounded-full">✓ Paysuite Certified</span>
+                      <span className="bg-[#F3FAF3] text-[#2E7D32] text-[11px] font-bold px-3 py-1 rounded-full">🇲🇿 Processamento Local</span>
                     </div>
                   </div>
-                ) : (
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#9A9A9A] uppercase tracking-[0.12em] mb-2">
-                      {method === PaymentMethod.MPESA ? t('checkout_phone_mpesa') : t('checkout_phone_emola')}
-                    </label>
-                    <div className="flex gap-2">
-                      <div className="h-12 bg-[#F3FAF3] border border-[#C8E6C9] rounded-xl px-4 flex items-center font-bold text-[#2E7D32] text-[14px] flex-shrink-0">
-                        +258
-                      </div>
-                      <input
-                        type="tel"
-                        value={phoneNumber}
-                        maxLength={9}
-                        onChange={e => {
-                          const val = e.target.value.replace(/\D/g, '');
-                          if (val.length > 9) return;
-                          if (val.length >= 1 && val[0] !== '8') return;
-                          if (val.length >= 2) {
-                            if (method === PaymentMethod.MPESA && !['4', '5'].includes(val[1])) return;
-                            if (method === PaymentMethod.EMOLA && !['6', '7'].includes(val[1])) return;
-                          }
-                          setPhoneNumber(val);
-                        }}
-                        placeholder={method === PaymentMethod.MPESA ? t('checkout_phone_hint_mpesa') : t('checkout_phone_hint_emola')}
-                        className="flex-grow h-12 rounded-xl bg-[#FAFAFA] border border-[#E8E8E8] px-4 text-[14px] font-semibold text-[#1C1C1C] outline-none focus:border-[#2E7D32] focus:bg-white transition-all"
-                      />
-                    </div>
-                    {phoneNumber.length > 0 && (
-                      <p className="text-[11px] font-medium mt-2">
-                        {method === PaymentMethod.MPESA && !/^(84|85)/.test(phoneNumber)
-                          ? <span className="text-amber-600">⚠ Inicie com 84 ou 85 para M-PESA</span>
-                          : method === PaymentMethod.EMOLA && !/^(86|87)/.test(phoneNumber)
-                          ? <span className="text-amber-600">⚠ Inicie com 86 ou 87 para e-Mola</span>
-                          : phoneNumber.length === 9
-                          ? <span className="text-[#2E7D32]">✓ Número válido</span>
-                          : null}
-                      </p>
-                    )}
-                  </div>
-                )}
-
+                </div>
               </div>
 
             </div>
 
-            {/* Right — sticky summary with pay CTA */}
+            {/* Right — sticky summary with CTA */}
             <div className="lg:sticky lg:top-[90px] h-fit">
               <OrderSummary
                 cart={cart}
@@ -514,16 +549,15 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
                 commission={commission}
                 cta={
                   <button
-                    onClick={handleStartPayment}
-                    disabled={
-                      method === PaymentMethod.BANK_LOCAL
-                        ? !cardNumber || !cardExpiry || !cardCvv
-                        : !phoneNumber || phoneNumber.length !== 9
-                    }
-                    className="w-full py-3.5 rounded-xl font-poppins font-bold text-[14px] text-white transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+                    onClick={handleGoToPaysuite}
+                    disabled={redirecting}
+                    className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-poppins font-bold text-[14px] text-white transition-all active:scale-[0.98] disabled:opacity-60"
                     style={{ background: 'linear-gradient(135deg,#2E7D32,#1B5E20)', boxShadow: '0 4px 16px rgba(46,125,50,0.28)' }}
                   >
-                    Pagar {total.toLocaleString()} MZN
+                    {redirecting
+                      ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> A redirecionar...</>
+                      : <>{method === PaymentMethod.MPESA ? '📱' : method === PaymentMethod.EMOLA ? '📲' : '💳'} Ir para Pagamento — {total.toLocaleString()} MZN</>
+                    }
                   </button>
                 }
               />
@@ -531,55 +565,63 @@ const Checkout: React.FC<CheckoutProps> = ({ cart, user, removeFromCart, clearCa
           </div>
         )}
 
-        {/* ── STEP 3: WAITING PIN ──────────────────────────── */}
+        {/* ── STEP 3: AGUARDANDO / VERIFICANDO ────────────── */}
         {step === 'waiting_pin' && (
           <div className="max-w-lg mx-auto">
             <div className="bg-white rounded-3xl border border-[#EBEBEB] p-10 text-center">
+
+              {/* Spinner */}
               <div className="relative w-24 h-24 mx-auto mb-8">
                 <div className="w-24 h-24 border-4 border-[#E8F5E9] border-t-[#2E7D32] rounded-full animate-spin" />
-                <div className="absolute inset-0 flex items-center justify-center text-3xl">📱</div>
+                <div className="absolute inset-0 flex items-center justify-center text-3xl">
+                  {verifyingReturn ? '🔍' : '🔒'}
+                </div>
               </div>
 
-              <h3 className="font-poppins font-bold text-[#1C1C1C] text-2xl mb-2">
-                {checkoutUrl ? 'Conclua o pagamento' : t('checkout_waiting_pin_title')}
-              </h3>
-              <p className="text-[#2E7D32] font-semibold text-[12px] animate-pulse mb-4">
-                {checkoutUrl ? 'Uma página de pagamento foi aberta numa nova aba.' : t('checkout_waiting_pin_subtitle')}
-              </p>
-              {checkoutUrl && (
-                <div className="mb-6 space-y-3">
-                  <p className="text-[13px] text-[#6D6D6D]">Se a página não abriu, clique no botão abaixo:</p>
-                  <a
-                    href={checkoutUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-[14px] text-white transition-all active:scale-95"
-                    style={{ background: 'linear-gradient(135deg,#2E7D32,#1B5E20)' }}
-                  >
-                    Abrir página de pagamento →
-                  </a>
-                </div>
+              {verifyingReturn ? (
+                <>
+                  <h3 className="font-poppins font-bold text-[#1C1C1C] text-2xl mb-2">A verificar pagamento...</h3>
+                  <p className="text-[#2E7D32] font-semibold text-[12px] animate-pulse mb-6">
+                    Consultando o estado da transacção no Paysuite
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-poppins font-bold text-[#1C1C1C] text-2xl mb-2">A aguardar confirmação</h3>
+                  <p className="text-[#6D6D6D] text-[13px] mb-6 leading-relaxed">
+                    Se ainda não concluiu o pagamento no Paysuite, o processo está em curso.<br />
+                    A confirmação é automática assim que o pagamento for aprovado.
+                  </p>
+                </>
               )}
 
-              <div className="bg-[#1C1C1C] text-white rounded-2xl p-6 text-left space-y-4 mb-8">
-                <div className="flex justify-between text-[12px] pb-3 border-b border-white/10">
-                  <span className="text-white/50 font-medium">Canal de Pagamento</span>
-                  <span className="font-bold uppercase">{method}</span>
+              {/* Info card */}
+              <div className="bg-[#F8FAF8] border border-[#E8F0E8] rounded-2xl p-5 text-left space-y-3 mb-6">
+                <div className="flex justify-between text-[12px]">
+                  <span className="text-[#9A9A9A] font-medium">Método</span>
+                  <span className="font-bold text-[#1C1C1C] uppercase">
+                    {method === PaymentMethod.MPESA ? 'M-PESA' : method === PaymentMethod.EMOLA ? 'e-Mola' : 'Cartão'}
+                  </span>
                 </div>
-                <p className="text-[13px] text-white/70 leading-relaxed">
-                  {t('checkout_pin_instructions').replace('{phone}', phoneNumber)}
-                </p>
-                <p className="font-poppins font-bold text-[#6ED973] text-2xl">{total.toLocaleString()} MZN</p>
-                <p className="text-[11px] text-white/30 text-center">
-                  {t('checkout_elapsed_time').replace('{time}', elapsedTime.toString())}
-                </p>
+                <div className="flex justify-between text-[12px]">
+                  <span className="text-[#9A9A9A] font-medium">Valor</span>
+                  <span className="font-poppins font-black text-[#2E7D32] text-[18px]">
+                    {(localStorage.getItem(PENDING_KEY) ? JSON.parse(localStorage.getItem(PENDING_KEY)!).total : total).toLocaleString()} MZN
+                  </span>
+                </div>
+                {!verifyingReturn && (
+                  <div className="text-[11px] text-[#9A9A9A] text-center pt-1 border-t border-[#EEF2EE]">
+                    Tempo decorrido: {Math.floor(elapsedTime / 60)}m {elapsedTime % 60}s
+                  </div>
+                )}
               </div>
 
-              <div className="pt-6 border-t border-[#F0F0F0]">
-                <p className="text-[12px] text-[#9A9A9A]">
-                  O pagamento é confirmado automaticamente após aprovação no seu telemóvel.
-                </p>
-              </div>
+              <button
+                onClick={() => { localStorage.removeItem(PENDING_KEY); setStep('payment'); setElapsedTime(0); }}
+                className="text-[12px] text-[#9A9A9A] hover:text-[#2E7D32] transition-colors font-medium"
+              >
+                Cancelar e tentar novamente
+              </button>
             </div>
           </div>
         )}
