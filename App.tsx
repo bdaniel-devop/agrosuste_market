@@ -96,16 +96,25 @@ const AppContent: React.FC = () => {
     const fetchProducts = async () => {
       try {
         const { data, error } = await supabase.from('products').select('*');
-        if (!error && data) {
+        if (!error && data && data.length > 0) {
           const mapped = data.map((sp: any) => ({
             id: sp.id, producerId: sp.producer_id, categoryId: sp.category_id,
             name: sp.name, description: sp.description || '', price: sp.price,
             unit: sp.unit || 'Unidade', stock: sp.stock ?? 0,
             images: sp.images || [], isDried: sp.is_dried || false,
+            producerName: sp.producer_name || '',
           }));
           setProducts(mapped);
+        } else {
+          // Supabase vazio ou pausado — restaurar do localStorage
+          const local = mockDb.getProducts();
+          if (local.length > 0) setProducts(local);
         }
-      } catch { /* products table may not exist */ }
+      } catch {
+        // Sem ligação — restaurar do localStorage
+        const local = mockDb.getProducts();
+        if (local.length > 0) setProducts(local);
+      }
     };
 
     const fetchSellers = async () => {
