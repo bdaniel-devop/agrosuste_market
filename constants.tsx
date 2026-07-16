@@ -28,11 +28,11 @@ export const WORLD_LANGUAGES = [
 ];
 
 export const CATEGORIES: Category[] = [
-  { id: '1', name: 'cat_cereals', icon: '🌾', is_active: true },
-  { id: '2', name: 'cat_legumes', icon: '🫘', is_active: true },
-  { id: '3', name: 'cat_veg', icon: '🥬', is_active: true },
-  { id: '4', name: 'cat_fruit', icon: '🍎', is_active: true },
-  { id: '5', name: 'cat_roots', icon: '🥔', is_active: true },
-  { id: '6', name: 'cat_inputs', icon: '🚜', is_active: true },
+  { id: '1', name: 'Cereais', icon: '🌾', is_active: true },
+  { id: '2', name: 'Leguminosas', icon: '🫘', is_active: true },
+  { id: '3', name: 'Hortícolas', icon: '🥬', is_active: true },
+  { id: '4', name: 'Frutas', icon: '🍎', is_active: true },
+  { id: '5', name: 'Raízes', icon: '🥔', is_active: true },
+  { id: '6', name: 'Insumos Agrícolas', icon: '🚜', is_active: true },
 ];
 

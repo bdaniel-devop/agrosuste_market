@@ -402,7 +402,7 @@ const AppContent: React.FC = () => {
           <Routes>
             <Route path="/" element={homeElement} />
             <Route path="/shop" element={<Shop addToCart={addToCart} products={products} sellers={sellers} />} />
-            <Route path="/product/:id" element={<ProductDetail addToCart={addToCart} products={products} />} />
+            <Route path="/product/:id" element={<ProductDetail addToCart={addToCart} products={products} sellers={sellers} />} />
             <Route path="/auth" element={user ? <Navigate to="/" /> : <Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/checkout" element={<Checkout cart={cart} user={user} removeFromCart={(id) => setCart(c => c.filter(x => x.id !== id))} clearCart={() => setCart([])} onComplete={() => setCart([])} />} />

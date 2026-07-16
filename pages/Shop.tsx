@@ -110,7 +110,9 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
 
   const renderCard = (product: Product) => {
     const seller = getSellerInfo(product.producerId);
-    const producerName = seller ? (seller.entityName || seller.fullName || '') : '';
+    const producerName = seller
+      ? (seller.entityName || seller.fullName || '')
+      : (product.producerName || '');
     const province = seller?.province || '';
     const catLabel = CATEGORIES.find(c => c.id === product.categoryId);
     const roleInfo = getSellerRoleInfo(seller as any);
@@ -127,39 +129,55 @@ const Shop: React.FC<ShopProps> = ({ addToCart, products, sellers }) => {
           />
           <div className="absolute top-2.5 left-2.5">
             <span className="text-[9px] font-bold px-2 py-1 rounded-full bg-white/92 backdrop-blur-sm text-[#333] uppercase tracking-wide">
-              {catLabel ? t(catLabel.name as any) : 'Produto'}
+              {catLabel ? catLabel.icon + ' ' + catLabel.name : 'Produto'}
             </span>
           </div>
-          {product.stock <= 0 && (
+          {product.stock <= 0 ? (
             <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
               <span className="bg-red-600 text-white text-[9px] font-bold px-2.5 py-1 rounded-full">Esgotado</span>
+            </div>
+          ) : (
+            <div className="absolute bottom-2.5 right-2.5">
+              <span className="text-[9px] font-bold px-2 py-1 rounded-full bg-black/50 backdrop-blur-sm text-white">
+                {product.stock} em stock
+              </span>
             </div>
           )}
         </Link>
         <div className="p-4 flex flex-col flex-grow">
           <p className="text-[#2E7D32] text-[9px] font-black uppercase tracking-[0.18em] mb-1.5">
-            {catLabel ? t(catLabel.name as any) : 'Produto'}
+            {catLabel ? catLabel.name : 'Produto'}
           </p>
           <Link to={`/product/${product.id}`}>
             <h4 className="font-poppins font-bold text-[#1C1C1C] text-[14px] leading-snug mb-1.5 group-hover/card:text-[#2E7D32] transition-colors line-clamp-2">
               {product.name}
             </h4>
           </Link>
-          {/* Papel operacional dinâmico — core feature */}
-          <div className="flex items-center gap-2 mb-2.5">
+          {product.description && (
+            <p className="text-[#888] text-[11px] leading-relaxed mb-2 line-clamp-2">{product.description}</p>
+          )}
+          <div className="flex items-center gap-2 mb-2">
             <span className="text-[10px] font-bold px-2.5 py-1 rounded-full leading-none"
               style={{ background: roleInfo.bg, color: roleInfo.color }}>
               {roleInfo.label}
             </span>
           </div>
-          <p className="text-[#AAAAAA] text-[10px] mb-3 line-clamp-1">
-            {producerName}{province ? ` · ${province}` : ''}
-          </p>
+          {producerName && (
+            <p className="text-[#555] text-[11px] font-semibold mb-0.5 line-clamp-1">
+              👤 {producerName}
+            </p>
+          )}
+          {province && (
+            <p className="text-[#AAAAAA] text-[10px] mb-3">📍 {province}</p>
+          )}
+          {!province && producerName && <div className="mb-3" />}
           <div className="flex items-center justify-between mt-auto">
-            <span className="font-poppins font-bold text-[#2E7D32] text-[16px]">
-              {product.price.toLocaleString()}
-              <span className="text-[10px] font-medium text-[#AAAAAA] ml-1">MZN</span>
-            </span>
+            <div>
+              <span className="font-poppins font-bold text-[#2E7D32] text-[16px]">
+                {product.price.toLocaleString()}
+              </span>
+              <span className="text-[10px] font-medium text-[#AAAAAA] ml-1">MZN/{product.unit}</span>
+            </div>
             <button
               onClick={e => { e.preventDefault(); addToCart(product); }}
               disabled={product.stock <= 0}

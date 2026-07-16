@@ -21,6 +21,7 @@ const Auth: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState('');
 
   // --- FORM STATE (CONFORME DOCUMENTO ESTRUTURAL) ---
   const [email, setEmail] = useState('');
@@ -386,8 +387,21 @@ const Auth: React.FC = () => {
           balance: 0
         });
 
+        // Email de boas-vindas (fire-and-forget — não bloqueia nem lança erro)
+        if (email.trim()) {
+          const isLive = !window.location.hostname.startsWith('localhost') && !window.location.hostname.startsWith('127.');
+          if (isLive) {
+            fetch('/email-proxy.php', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: email.trim(), name: fullName, password }),
+            }).catch(() => {});
+          }
+        }
+
         // Após registo, sempre fazer signout e ir para login — nunca auto-login
         await supabase.auth.signOut();
+        setRegisteredEmail(email.trim());
         resetForm();
         setMode('login');
         setShowSuccessMessage(true);
@@ -442,6 +456,17 @@ const Auth: React.FC = () => {
             posto, localidade, status: 'active', isApproved: isAdminEmail,
             linkedAccounts: [], balance: 0,
           });
+          if (email.trim()) {
+            const isLive = !window.location.hostname.startsWith('localhost') && !window.location.hostname.startsWith('127.');
+            if (isLive) {
+              fetch('/email-proxy.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: email.trim(), name: fullName, password }),
+              }).catch(() => {});
+            }
+          }
+          setRegisteredEmail(email.trim());
           resetForm();
           setMode('login');
           setShowSuccessMessage(true);
@@ -468,11 +493,17 @@ const Auth: React.FC = () => {
         <div className="w-40 h-40 bg-emerald-50 text-emerald-600 rounded-[4rem] flex items-center justify-center text-7xl mx-auto">✅</div>
         <div className="space-y-4">
           <h2 className="text-4xl font-semibold text-gray-900">Conta criada!</h2>
-          <p className="text-gray-500 text-sm">O seu registo foi concluído com sucesso. Pode agora iniciar sessão com o seu email e senha.</p>
+          <p className="text-gray-500 text-sm">O seu registo foi concluído com sucesso. Pode agora iniciar sessão com os seus dados.</p>
+          {registeredEmail && (
+            <p className="text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-3 text-xs font-medium">
+              📧 Um email de boas-vindas com os seus dados de acesso foi enviado para <strong>{registeredEmail}</strong>
+            </p>
+          )}
         </div>
         <button
           onClick={() => {
             setShowSuccessMessage(false);
+            setRegisteredEmail('');
             setMode('login');
             resetForm();
           }}

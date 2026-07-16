@@ -9,9 +9,10 @@ import { ShieldCheck, Truck, Heart, ShoppingCart, ChevronLeft } from 'lucide-rea
 interface ProductDetailProps {
   addToCart: (p: Product) => void;
   products: Product[];
+  sellers?: import('../types').User[];
 }
 
-const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) => {
+const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products, sellers = [] }) => {
   const { id } = useParams<{ id: string }>();
   const { t } = useLanguage();
 
@@ -27,6 +28,11 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
   const [added, setAdded] = useState(false);
 
   const category = CATEGORIES.find(c => c.id === product?.categoryId);
+  const seller = sellers.find(s => s.id === product?.producerId);
+  const displayProducerName = seller
+    ? (seller.entityName || seller.fullName || '')
+    : (product?.producerName || '');
+  const displayProvince = seller?.province || '';
 
   const handleAddToCart = () => {
     if (!product || product.stock <= 0) return;
@@ -63,7 +69,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
         <nav className="flex items-center gap-2 text-[13px] mb-8">
           <Link to="/shop" className="text-[#2E7D32] font-semibold hover:underline">{t('prod_market_label')}</Link>
           <span className="text-[#D0D0D0]">›</span>
-          <span className="text-[#9A9A9A] font-medium">{category ? t(category.name as any) : t('prod_category')}</span>
+          <span className="text-[#9A9A9A] font-medium">{category ? (category.icon + ' ' + category.name) : t('prod_category')}</span>
         </nav>
 
         <div className="flex flex-col lg:flex-row gap-12 lg:gap-16">
@@ -134,6 +140,13 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
           {/* ─── Right: Product Info ───────────────────────────────── */}
           <div className="flex-grow min-w-0">
 
+            {/* Category pill */}
+            {category && (
+              <p className="text-[#2E7D32] text-[11px] font-black uppercase tracking-[0.18em] mb-2">
+                {category.icon} {category.name}
+              </p>
+            )}
+
             {/* Title */}
             <h1
               className="font-poppins font-bold text-[#1C1C1C] leading-tight mb-3"
@@ -142,10 +155,28 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ addToCart, products }) =>
               {product.name}
             </h1>
 
+            {/* Producer info */}
+            {(displayProducerName || displayProvince) && (
+              <div className="flex flex-wrap items-center gap-3 mb-4">
+                {displayProducerName && (
+                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#444]">
+                    👤 {displayProducerName}
+                  </span>
+                )}
+                {displayProvince && (
+                  <span className="flex items-center gap-1 text-[12px] text-[#888]">
+                    📍 {displayProvince}
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Description */}
-            <p className="text-[#6D6D6D] text-[14px] leading-relaxed mb-6">
-              {product.description}
-            </p>
+            {product.description && (
+              <p className="text-[#6D6D6D] text-[14px] leading-relaxed mb-6">
+                {product.description}
+              </p>
+            )}
 
             {/* Price */}
             <div className="mb-6">

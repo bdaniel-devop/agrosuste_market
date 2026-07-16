@@ -1331,7 +1331,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                               </div>
                             </div>
                           </td>
-                          <td className="py-4 px-6"><span className="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-lg font-semibold">{cat?.icon} {cat ? t(cat.name as any) : 'Geral'}</span></td>
+                          <td className="py-4 px-6"><span className="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-lg font-semibold">{cat?.icon} {cat ? cat.name : 'Geral'}</span></td>
                           <td className="py-4 px-6"><p className="font-bold text-sm text-[#1C1C1C]">{p.price.toLocaleString()} <span className="text-gray-400 font-normal">MZN</span></p></td>
                           <td className="py-4 px-6">
                             <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold ${p.stock > 10 ? 'bg-emerald-50 text-emerald-700' : p.stock > 0 ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-600'}`}>
@@ -1362,7 +1362,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                 <div key={c.id} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-[#2E7D32]/20 transition-all group flex items-center gap-4">
                   <div className="w-12 h-12 bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0">{c.icon}</div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-sm text-[#1C1C1C]">{t(c.name as any)}</p>
+                    <p className="font-bold text-sm text-[#1C1C1C]">{c.name}</p>
                     <span className="text-[9px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-md">Ativa</span>
                   </div>
                   <button className="opacity-0 group-hover:opacity-100 p-2 bg-gray-50 text-gray-400 hover:text-[#2E7D32] rounded-xl transition-all"><Settings size={15} /></button>
@@ -2295,7 +2295,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                   <div>
                     <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Categoria</label>
                     <select required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-medium bg-white" value={newProduct.categoryId} onChange={e => setNewProduct({ ...newProduct, categoryId: e.target.value })}>
-                      {categories.map((c: any) => <option key={c.id} value={c.id}>{c.icon} {t(c.name as any)}</option>)}
+                      {categories.map((c: any) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
                     </select>
                   </div>
                 </div>
@@ -2566,7 +2566,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ products, user, onAddPr
                 <div>
                   <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">Categoria</label>
                   <select required className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#2E7D32] outline-none text-sm font-medium bg-white" value={editProd.categoryId} onChange={e => setEditProd({ ...editProd, categoryId: e.target.value })}>
-                    {categories.map((c: any) => <option key={c.id} value={c.id}>{c.icon} {t(c.name as any)}</option>)}
+                    {categories.map((c: any) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
                   </select>
                 </div>
               </div>

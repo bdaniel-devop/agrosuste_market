@@ -301,7 +301,7 @@ const Profile: React.FC<ProfileProps> = ({ user, products, onAddProduct, onUpdat
                       </div>
                     </td>
                     <td className="py-4 px-4">
-                      <span className="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-lg font-semibold">{cat?.icon} {cat?.name || 'Geral'}</span>
+                      <span className="text-xs bg-gray-100 text-gray-600 px-2.5 py-1 rounded-lg font-semibold">{cat?.icon} {cat ? cat.name : 'Geral'}</span>
                     </td>
                     <td className="py-4 px-4">
                       <p className="font-bold text-[#1C1C1C] text-sm">{p.price.toLocaleString()}</p>
