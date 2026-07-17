@@ -63,7 +63,7 @@ export type TranslationKey =
   | 'profile_my_inventory' | 'profile_new_product' | 'profile_recent_orders' | 'profile_delivery_status' | 'profile_available_freights'
   | 'profile_freight_market' | 'profile_manual_guide' | 'profile_create_transport' | 'profile_pickup' | 'profile_delivery_dest'
   | 'profile_publish_harvest' | 'profile_product_name' | 'profile_price_mzn' | 'profile_unit_ex' | 'profile_publish_now'
-  | 'nav_resources' | 'nav_login' | 'nav_consultant' | 'nav_solutions' | 'nav_finance' | 'nav_impact'
+  | 'nav_resources' | 'nav_login' | 'nav_consultant' | 'nav_solutions' | 'nav_finance' | 'nav_impact' | 'nav_download_app'
   | 'role_admin' | 'role_producer' | 'role_logistic' | 'role_partner' | 'role_buyer'
   | 'home_hero_title_part1' | 'home_hero_title_part2' | 'home_hero_subtitle' | 'home_hero_cta'
   | 'home_partners_loading' | 'home_be_partner' | 'home_why_us' | 'home_built_trust'
@@ -560,6 +560,7 @@ export const translations: Record<string, Record<TranslationKey, string>> = {
     nav_resources: 'Recursos',
     nav_login: 'Entrar',
     nav_consultant: 'Fale com um Consultor',
+    nav_download_app: 'Baixar App Android',
     nav_solutions: 'Soluções',
     nav_finance: 'Financiamento',
     nav_impact: 'Impacto',
@@ -1208,6 +1209,7 @@ export const translations: Record<string, Record<TranslationKey, string>> = {
     nav_resources: 'Resources',
     nav_login: 'Login',
     nav_consultant: 'Speak with a Consultant',
+    nav_download_app: 'Download Android App',
     nav_solutions: 'Solutions',
     nav_finance: 'Financing',
     nav_impact: 'Impact',

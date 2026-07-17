@@ -4,7 +4,7 @@ import React from 'react';
 import { CATEGORIES } from '../constants';
 import { Product, User } from '../types';
 import { useLanguage } from '../LanguageContext';
-import { ArrowRight, ShieldCheck, Banknote, Globe, ShoppingCart, ChevronLeft, ChevronRight, Store } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Banknote, Globe, ShoppingCart, ChevronLeft, ChevronRight, Store, Smartphone } from 'lucide-react';
 
 /** Retorna badge de entidade a partir do seller — nunca mostra "Plataforma Oficial" nos cards */
 function getEntityBadge(seller?: User | null): { label: string; color: string; bg: string } {
@@ -149,6 +149,13 @@ const Home: React.FC<HomeProps> = ({ addToCart, products, partners, sellers }) =
             >
               {t('nav_consultant')}
             </button>
+            <a
+              href="/agrosuste-market.apk"
+              download
+              className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl font-poppins font-semibold text-[15px] text-white/88 border border-white/18 hover:border-white/38 hover:bg-white/7 transition-all"
+            >
+              <Smartphone size={18} /> {t('nav_download_app')}
+            </a>
           </div>
 
           {(() => {
